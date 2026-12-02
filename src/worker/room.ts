@@ -1,0 +1,979 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  computeScore,
+  isWithinDeadline,
+  judge,
+  GRACE_MS,
+  MAX_COMPENSATION_MS,
+  creditedElapsed,
+} from "../shared/scoring";
+import { ownerOf } from "./teachers";
+import { validateQuiz, type QuizQuestion } from "../shared/quiz";
+import type { Env } from "./index";
+
+// ---------- Kiểu dữ liệu ----------
+
+
+interface PlayerState {
+  id: string;
+  nick: string;
+  tokenHash: string;
+  score: number;
+  streak: number;
+  bestStreak: number;
+  kicked: boolean;
+  timeMs?: number; // tổng thời gian làm bài: tiêu chí xếp hạng phụ (bằng điểm thì ít thời gian hơn xếp trên)
+  // Chỉ dùng ở chế độ tự làm bài (mỗi học sinh có tiến độ riêng)
+  pq?: number; // câu đang làm (-1: chưa được giao câu nào)
+  pStart?: number; // lúc SERVER giao câu pq cho người này
+  closed?: number; // câu đã chốt (hết giờ hoặc đáp án đến quá muộn), không nhận đáp án nữa
+  done?: boolean; // đã làm xong cả đề
+}
+
+interface AnswerRec {
+  response: string[];
+  elapsedMs: number;
+  points: number;
+  base: number;
+  timeBonus: number;
+  streakBonus: number;
+  correct: boolean;
+}
+
+/** Thông tin để ghi vào D1 khi kết thúc (do Worker cấp lúc tạo phòng). */
+interface RoomMeta {
+  sessionId: string;
+  ownerId?: string; // giáo viên tạo phòng; chỉ người này điều khiển phòng và nhận báo cáo
+  quizId: string | null;
+  title: string;
+  pin: string;
+  createdAt: number;
+}
+
+interface RoomState {
+  meta?: RoomMeta;
+  firstStartedAt?: number; // lúc bắt đầu câu đầu tiên
+  reportSaved?: boolean;
+  reportTries?: number;
+  mode?: "live" | "self"; // live: cả lớp cùng làm, giáo viên điều khiển; self: học sinh tự làm theo tốc độ riêng
+  status: "lobby" | "question" | "reveal" | "running" | "finished";
+  locked: boolean;
+  quiz: QuizQuestion[];
+  pos: number; // -1 trước khi bắt đầu
+  startedAt: number;
+  endsAt: number | null; // null khi câu không giới hạn thời gian
+  timeBonus: boolean;
+  streakBonus: boolean;
+  players: Record<string, PlayerState>;
+}
+
+type Attachment = { role: "anon" } | { role: "host" } | { role: "player"; playerId: string };
+
+const MAX_PLAYERS = 80;
+const MAX_MSG_BYTES = 4096;
+const MAX_MSGS_PER_SEC = 20; // quá mức này thì bỏ qua tin (không ngắt kết nối, để học sinh mạng chập chờn gửi lại dồn dập không bị văng)
+const ABUSE_MSGS_PER_SEC = 200; // quá mức rất cao mới ngắt kết nối
+const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/; // mã vào lại do máy học sinh tự tạo
+
+// ---------- Tiện ích ----------
+
+/** Gửi tin an toàn: bỏ qua kết nối đang đóng (ví dụ người vừa bị loại hoặc vừa rớt mạng) thay vì làm hỏng cả lượt gửi. */
+function safeSend(ws: WebSocket, data: string): void {
+  try {
+    if (ws.readyState === 1) ws.send(data);
+  } catch {
+    /* kết nối đã đóng giữa chừng */
+  }
+}
+
+
+
+async function sha256Hex(s: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+
+// ---------- Durable Object: một phòng chơi ----------
+
+export class Room extends DurableObject<Env> {
+  private s: RoomState | null = null;
+  private answers = new Map<string, AnswerRec>(); // đáp án của câu hiện tại, theo playerId
+  private rate = new WeakMap<WebSocket, { sec: number; n: number }>();
+  private lobbyDirty = false;
+  private selfAns = new Map<string, (AnswerRec | null)[]>(); // chế độ tự làm: đáp án của từng người, theo số câu
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Nhịp tim: máy khách gửi "ping", server trả "pong" mà không đánh thức Durable Object (không tốn thêm tài nguyên).
+    // Nhờ đó máy khách phát hiện kết nối "treo" (mạng yếu, đổi wifi/4G) và tự nối lại.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    // Hibernation có thể xóa bộ nhớ: nạp lại trạng thái từ storage
+    ctx.blockConcurrencyWhile(async () => {
+      this.s = (await ctx.storage.get<RoomState>("state")) ?? null;
+      const stored = await ctx.storage.list<AnswerRec>({ prefix: "ans:" });
+      for (const [k, v] of stored) this.answers.set(k.slice(4), v);
+      // Chế độ tự làm: tiến độ từng người lưu riêng (mỗi lần trả lời chỉ ghi một dòng nhỏ, không ghi lại cả đề)
+      const pls = await ctx.storage.list<{ p: PlayerState; a: (AnswerRec | null)[] }>({ prefix: "pl:" });
+      for (const [, v] of pls) {
+        if (this.s) this.s.players[v.p.id] = v.p;
+        this.selfAns.set(v.p.id, v.a);
+      }
+    });
+  }
+
+  private async save(): Promise<void> {
+    if (this.s) await this.ctx.storage.put("state", this.s);
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+
+    if (url.pathname === "/init" && req.method === "POST") {
+      if (this.s && this.s.status !== "finished") return new Response("pin in use", { status: 409 });
+      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string }; meta?: RoomMeta };
+      const quiz = validateQuiz(body.quiz);
+      if (!quiz) return new Response("invalid quiz", { status: 400 });
+      await this.ctx.storage.deleteAll();
+      this.answers.clear();
+      this.selfAns.clear();
+      this.s = {
+        meta: body.meta,
+        mode: body.settings?.mode === "self" ? "self" : "live",
+        status: "lobby",
+        locked: false,
+        quiz,
+        pos: -1,
+        startedAt: 0,
+        endsAt: 0,
+        timeBonus: body.settings?.timeBonus ?? true,
+        streakBonus: body.settings?.streakBonus ?? true,
+        players: {},
+      };
+      await this.save();
+      return new Response("ok");
+    }
+
+    if (url.pathname === "/status") {
+      if (!this.s) return new Response(JSON.stringify({ exists: false }), { status: 404 });
+      return new Response(JSON.stringify({ exists: true, status: this.s.status }));
+    }
+
+    if (req.headers.get("upgrade") === "websocket") {
+      if (!this.s) return new Response("room not found", { status: 404 });
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ role: "anon" } satisfies Attachment);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    return new Response("not found", { status: 404 });
+  }
+
+  // ---------- Nhận tin nhắn ----------
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    if (!this.s) return;
+    if (typeof raw !== "string" || raw.length > MAX_MSG_BYTES) return;
+
+    const sec = Math.floor(Date.now() / 1000);
+    const r = this.rate.get(ws);
+    if (!r || r.sec !== sec) this.rate.set(ws, { sec, n: 1 });
+    else if (++r.n > MAX_MSGS_PER_SEC) {
+      if (r.n > ABUSE_MSGS_PER_SEC) ws.close(1008, "rate limit");
+      return;
+    }
+
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    const att = ws.deserializeAttachment() as Attachment;
+
+    if (att.role === "anon") return this.onAnon(ws, msg);
+    if (att.role === "host") return this.onHost(ws, msg);
+    return this.onPlayer(ws, att.playerId, msg);
+  }
+
+  async webSocketClose(): Promise<void> {
+    this.rosterChanged();
+    await this.maybeRevealEarly();
+  }
+
+  // ---------- Chưa xác thực ----------
+
+  private async onAnon(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
+    const s = this.s!;
+    if (msg.type === "hostAuth") {
+      // Chỉ giáo viên tạo phòng mới điều khiển được phòng đó (giáo viên kia nhập đúng mã của mình vẫn bị từ chối)
+      const who = await ownerOf(this.env, msg.key);
+      if (!who || who !== (s.meta?.ownerId ?? "teacher")) return void ws.close(1008, "unauthorized");
+      ws.serializeAttachment({ role: "host" } satisfies Attachment);
+      safeSend(ws, 
+        JSON.stringify({
+          type: "hostReady",
+          ...this.publicState(),
+          // Gửi đủ dữ liệu để host nối lại giữa chừng vẫn thấy đúng màn hình (đang hỏi / kết quả / kết thúc)
+          question: s.status === "question" || s.status === "reveal" ? this.publicQuestion() : null,
+          reveal: s.status === "reveal" ? this.revealData().forHost : null,
+          podium: s.status === "finished" ? this.podium() : null,
+          mode: s.mode ?? "live",
+          prompts: s.mode === "self" ? s.quiz.map((q) => q.prompt.slice(0, 80)) : undefined, // để bảng theo dõi ghi tên câu (chỉ gửi cho giáo viên, một lần)
+        }),
+      );
+      if (s.mode === "self" && s.status === "running") this.sendDash(ws);
+      else this.sendRoster(ws);
+      return;
+    }
+
+    if (msg.type === "join") {
+      // Mã vào lại do MÁY HỌC SINH tự tạo và gửi kèm: gửi "join" lại nhiều lần (mạng đứt giữa chừng) không tạo thêm người chơi
+      const token = typeof msg.token === "string" && TOKEN_RE.test(msg.token) ? msg.token : null;
+      if (!token) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_request" }));
+      const h = await sha256Hex(token);
+      // Từ đây đến lúc thêm người chơi không có await: hai tin "join" đến sát nhau không tạo trùng người hoặc trùng tên.
+      const existing = Object.values(s.players).find((x) => x.tokenHash === h);
+      if (existing) return this.resume(ws, existing);
+
+      const nick = typeof msg.nickname === "string" ? msg.nickname.trim().replace(/\s+/g, " ") : "";
+      const open = s.status === "lobby" || (s.mode === "self" && s.status === "running"); // tự làm: vào muộn được
+      if (!open || s.locked) return void safeSend(ws, JSON.stringify({ type: "error", code: "closed" }));
+      if (nick.length < 1 || nick.length > 20) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_nickname" }));
+      const players = this.activePlayers(); // người đã bị loại không chiếm tên hay chỗ
+      if (players.length >= MAX_PLAYERS) return void safeSend(ws, JSON.stringify({ type: "error", code: "full" }));
+      if (players.some((p) => p.nick.toLowerCase() === nick.toLowerCase())) {
+        return void safeSend(ws, JSON.stringify({ type: "error", code: "nickname_taken" }));
+      }
+      const p: PlayerState = {
+        id: crypto.randomUUID(),
+        nick,
+        tokenHash: h,
+        score: 0,
+        streak: 0,
+        bestStreak: 0,
+        kicked: false,
+      };
+      s.players[p.id] = p;
+      ws.serializeAttachment({ role: "player", playerId: p.id } satisfies Attachment);
+      await this.save();
+      if (s.mode === "self") await this.savePlayer(p);
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick }));
+      if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
+      this.rosterChanged();
+      return;
+    }
+
+    if (msg.type === "rejoin") {
+      if (typeof msg.token !== "string" || !TOKEN_RE.test(msg.token)) {
+        return void safeSend(ws, JSON.stringify({ type: "error", code: "invalid_token" }));
+      }
+      const h = await sha256Hex(msg.token);
+      const p = Object.values(s.players).find((x) => x.tokenHash === h);
+      if (!p) return void safeSend(ws, JSON.stringify({ type: "error", code: "invalid_token" }));
+      return this.resume(ws, p);
+    }
+  }
+
+  /** Gắn kết nối này với một người chơi đã có (vào lại, hoặc "join" lặp lại cùng mã) và gửi đủ trạng thái hiện tại. */
+  private resume(ws: WebSocket, p: PlayerState): void {
+    if (p.kicked) return void safeSend(ws, JSON.stringify({ type: "error", code: "invalid_token" }));
+    // Một người một kết nối: đóng kết nối cũ
+    for (const other of this.ctx.getWebSockets()) {
+      const a = other.deserializeAttachment() as Attachment;
+      if (a.role === "player" && a.playerId === p.id && other !== ws) other.close(1000, "replaced");
+    }
+    ws.serializeAttachment({ role: "player", playerId: p.id } satisfies Attachment);
+    const s = this.s!;
+    // Tự làm: người chưa được giao câu nào (mất mạng lúc bắt đầu) được giao câu 1 ngay khi nối lại; đồng hồ tính từ lúc này
+    if (s.mode === "self" && s.status === "running" && (p.pq ?? -1) < 0 && !p.done) {
+      p.pq = 0;
+      p.pStart = Date.now();
+      void this.savePlayer(p);
+    }
+    safeSend(ws, JSON.stringify({ type: "rejoined", playerId: p.id, nickname: p.nick, ...this.playerState(p) }));
+    this.rosterChanged();
+  }
+
+  // ---------- Host ----------
+
+  private async onHost(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
+    const s = this.s!;
+    switch (msg.type) {
+      case "start":
+        if (s.status === "lobby" && Object.keys(s.players).length > 0) {
+          if (s.mode === "self") await this.startSelf();
+          else await this.nextQuestion();
+        }
+        break;
+      // Lệnh kèm số câu hiện tại: gửi lại hoặc đến muộn (mạng chậm) cũng không làm nhảy câu hai lần
+      case "next":
+        if (s.status === "reveal" && (msg.pos === undefined || msg.pos === s.pos)) await this.nextQuestion();
+        break;
+      case "skip":
+        if (s.status === "question" && (msg.pos === undefined || msg.pos === s.pos)) await this.reveal();
+        break;
+      case "end":
+        if (s.status !== "finished") await this.finish();
+        break;
+      case "lock":
+        s.locked = !!msg.locked;
+        await this.save();
+        break;
+      case "kick": {
+        const p = typeof msg.playerId === "string" ? s.players[msg.playerId] : undefined;
+        if (!p) break;
+        p.kicked = true;
+        await this.save();
+        if (s.mode === "self") await this.savePlayer(p);
+        for (const other of this.ctx.getWebSockets()) {
+          const a = other.deserializeAttachment() as Attachment;
+          if (a.role === "player" && a.playerId === p.id) other.close(4000, "kicked");
+        }
+        this.rosterChanged();
+        await this.maybeRevealEarly(); // người bị loại chưa trả lời không được làm kẹt câu hỏi
+        break;
+      }
+    }
+  }
+
+  // ---------- Người chơi ----------
+
+  private async onPlayer(ws: WebSocket, playerId: string, msg: Record<string, unknown>): Promise<void> {
+    const s = this.s!;
+    const p = s.players[playerId];
+    if (!p || p.kicked) return void ws.close(4000, "kicked");
+    if (s.mode === "self") return this.onSelfPlayer(ws, p, msg);
+    if (msg.type !== "answer") return; // mọi tin khác từ học sinh bị bỏ qua
+
+    const now = Date.now();
+    if (s.status !== "question" || msg.pos !== s.pos) return;
+    // Chỉ nhận đáp án đầu tiên, nhưng báo nhận lại: tin "ack" lần trước có thể đã bị mất do mạng yếu
+    if (this.answers.has(playerId)) return void safeSend(ws, JSON.stringify({ type: "ack", pos: s.pos }));
+    if (!Array.isArray(msg.response) || msg.response.length > 8) return;
+    if (!msg.response.every((x) => typeof x === "string" && x.length <= 100)) return;
+
+    const q = s.quiz[s.pos];
+    // Đồng hồ của SERVER, có bù độ trễ mạng tối đa MAX_COMPENSATION_MS theo số do máy học sinh báo (xem creditedElapsed)
+    const elapsedMs = creditedElapsed(now - s.startedAt, msg.clientMs);
+    const limitMs = q.timeLimitSec === null ? null : q.timeLimitSec * 1000;
+    if (!isWithinDeadline(elapsedMs, limitMs)) {
+      return void safeSend(ws, JSON.stringify({ type: "late", pos: s.pos }));
+    }
+    const isCorrect = judge(msg.response as string[], q.correct);
+    const res = computeScore({
+      isCorrect,
+      basePoints: q.points,
+      timeLimitMs: limitMs,
+      elapsedMs,
+      streakBefore: p.streak,
+      timeBonus: s.timeBonus,
+      streakBonus: s.streakBonus,
+    });
+    const rec: AnswerRec = {
+      response: msg.response as string[],
+      elapsedMs,
+      points: res.points,
+      base: res.base,
+      timeBonus: res.timeBonus,
+      streakBonus: res.streakBonus,
+      correct: isCorrect,
+    };
+    this.answers.set(playerId, rec);
+    p.score += res.points;
+    p.timeMs = (p.timeMs ?? 0) + elapsedMs;
+    p.streak = res.streakAfter;
+    p.bestStreak = Math.max(p.bestStreak, p.streak);
+    await this.ctx.storage.put({ [`ans:${playerId}`]: rec, state: s });
+
+    // ack không tiết lộ đúng/sai
+    safeSend(ws, JSON.stringify({ type: "ack", pos: s.pos }));
+
+    this.sendRoster(); // host thấy "đã trả lời x/N"
+    // Nếu mọi người đang kết nối đều đã trả lời thì lộ đáp án sớm
+    await this.maybeRevealEarly();
+  }
+
+  // ---------- Máy trạng thái ----------
+
+  private async nextQuestion(): Promise<void> {
+    const s = this.s!;
+    if (s.pos + 1 >= s.quiz.length) return this.finish();
+    const keys = [...this.answers.keys()].map((k) => `ans:${k}`);
+    if (keys.length) await this.ctx.storage.delete(keys);
+    this.answers.clear();
+
+    s.pos += 1;
+    s.status = "question";
+    s.startedAt = Date.now();
+    if (s.pos === 0) s.firstStartedAt = s.startedAt;
+    const limit = s.quiz[s.pos].timeLimitSec;
+    s.endsAt = limit === null ? null : s.startedAt + limit * 1000;
+    await this.save();
+    // Câu không giới hạn thời gian: không đặt báo thức; kết thúc khi mọi người đã trả lời hoặc host bấm "Kết thúc câu"
+    if (s.endsAt === null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(s.endsAt + GRACE_MS + MAX_COMPENSATION_MS); // chờ thêm để nhận đáp án đến muộn do mạng yếu
+    this.broadcast({ type: "question", ...this.publicQuestion() });
+    this.sendRoster();
+  }
+
+  private async reveal(): Promise<void> {
+    const s = this.s!;
+    if (s.status !== "question") return;
+    const q = s.quiz[s.pos];
+    s.status = "reveal";
+
+    // Người không trả lời: chuỗi về 0
+    // và bị tính đủ thời gian giới hạn của câu (câu không giới hạn thời gian thì không tính), để bỏ câu không thành lợi thế khi xếp hạng
+    const limit = q.timeLimitSec === null ? 0 : q.timeLimitSec * 1000;
+    for (const p of Object.values(s.players)) {
+      if (this.answers.has(p.id)) continue;
+      p.streak = 0;
+      p.timeMs = (p.timeMs ?? 0) + limit;
+    }
+    await this.save();
+    await this.logAnswers(); // lưu đáp án câu này để cuối buổi ghi báo cáo vào D1
+    await this.ctx.storage.deleteAlarm();
+
+    // Host: đáp án + thống kê + top 5. Học sinh: chỉ đáp án và giải thích (thứ hạng riêng của mình nằm trong tin "result").
+    const d = this.revealData();
+    const forHost = JSON.stringify(d.forHost);
+    const forPlayers = JSON.stringify(d.forPlayers);
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role === "host") safeSend(ws, forHost);
+      else if (a.role === "player") safeSend(ws, forPlayers);
+    }
+    // Kết quả riêng từng người (tin đi xuống miễn phí trên Durable Object)
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role !== "player") continue;
+      const p = s.players[a.playerId];
+      if (p) safeSend(ws, JSON.stringify(d.resultFor(p)));
+    }
+  }
+
+  /** Dữ liệu màn kết quả của câu hiện tại. Tính lại từ đáp án đã lưu nên người nối lại giữa chừng cũng nhận đủ. */
+  private revealData() {
+    const s = this.s!;
+    const q = s.quiz[s.pos];
+    const stats: Record<string, number> = {};
+    for (const a of this.answers.values()) for (const r of a.response) stats[r] = (stats[r] ?? 0) + 1;
+    const ranked = this.ranking();
+    const rankOf = new Map(ranked.map((p, i) => [p.id, i + 1]));
+    const base = { type: "reveal", pos: s.pos, correct: q.correct, explanation: q.explanation ?? null, count: ranked.length };
+    return {
+      forHost: { ...base, stats, top5: ranked.slice(0, 5).map((p) => ({ nick: p.nick, score: p.score })) },
+      forPlayers: { ...base, stats: {} as Record<string, number> },
+      resultFor: (p: PlayerState) => {
+        const rec = this.answers.get(p.id);
+        return {
+          type: "result",
+          correct: rec?.correct ?? false,
+          answered: !!rec,
+          points: rec?.points ?? 0,
+          base: rec?.base ?? 0,
+          timeBonus: rec?.timeBonus ?? 0,
+          streakBonus: rec?.streakBonus ?? 0,
+          streak: p.streak,
+          score: p.score,
+          rank: rankOf.get(p.id) ?? null,
+        };
+      },
+    };
+  }
+
+  private podium() {
+    return this.ranking().slice(0, 3).map((p) => ({ nick: p.nick, score: p.score }));
+  }
+
+  private async finish(): Promise<void> {
+    const s = this.s!;
+    s.status = "finished";
+    await this.logAnswers(); // câu đang chơi dở khi bấm "Kết thúc" cũng được ghi
+    await this.save();
+    await this.ctx.storage.deleteAlarm();
+    {
+      const podium = this.podium();
+      const ranked = this.ranking();
+      const count = ranked.length;
+      for (const ws of this.ctx.getWebSockets()) {
+        const a = ws.deserializeAttachment() as Attachment;
+        if (a.role === "host") safeSend(ws, JSON.stringify({ type: "final", podium, count }));
+        else if (a.role === "player") {
+          const i = ranked.findIndex((x) => x.id === a.playerId);
+          // Mỗi người nhận thêm hạng và điểm của riêng mình (chế độ tự làm: học sinh đang làm dở cũng thấy kết quả cuối)
+          safeSend(ws, JSON.stringify({ type: "final", podium, count, rank: i >= 0 ? i + 1 : null, score: i >= 0 ? ranked[i].score : 0 }));
+        }
+      }
+    }
+    // Ghi báo cáo sau khi đã báo kết quả cho mọi người: D1 chậm hay lỗi cũng không làm chậm lớp học
+    if (!(await this.persistReport())) await this.scheduleReportRetry();
+  }
+
+  private async logAnswers(): Promise<void> {
+    const s = this.s!;
+    if (s.pos < 0) return;
+    await this.ctx.storage.put(`log:${s.pos}`, [...this.answers.entries()]);
+  }
+
+  /** Ghi buổi chơi vào D1 (kho báo cáo). Ghi lại nhiều lần vẫn ra cùng kết quả. Trả về false nếu lỗi để thử lại. */
+  private async persistReport(): Promise<boolean> {
+    const s = this.s!;
+    const db = this.env.DB;
+    const self = s.mode === "self";
+    // Số câu đã chơi: cả lớp cùng làm = câu hiện tại; tự làm = câu xa nhất mà có người đã được giao
+    const played = self ? Math.max(-1, ...Object.values(s.players).map((p) => p.pq ?? -1)) + 1 : s.pos + 1;
+    if (!db || !s.meta || played <= 0) { s.reportSaved = true; await this.save(); return true; } // không có D1 hoặc chưa chơi câu nào
+    try {
+      const perQ: (Map<string, AnswerRec> | null)[] = [];
+      if (!self) {
+        const logs = await this.ctx.storage.list<[string, AnswerRec][]>({ prefix: "log:" });
+        for (let i = 0; i < played; i++) perQ.push(logs.has(`log:${i}`) ? new Map(logs.get(`log:${i}`)!) : null);
+      }
+      const ranked = this.ranking();
+      const m = s.meta;
+      const now = Date.now();
+      const stmts: D1PreparedStatement[] = [
+        db.prepare("DELETE FROM sessions WHERE id = ?").bind(m.sessionId),
+        db
+          .prepare(
+            "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          )
+          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live" }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
+      ];
+      // Nhiều người chơi trong một lệnh (giới hạn 100 tham số mỗi lệnh => 11 người/lệnh)
+      const rows = ranked.map((p, i) => {
+        const answers = Array.from({ length: played }, (_, i) => {
+          const a = self ? this.selfAns.get(p.id)?.[i] : perQ[i]?.get(p.id);
+          return a ? { r: a.response, c: a.correct ? 1 : 0, ms: a.elapsedMs, p: a.points } : null;
+        });
+        const correctCount = answers.filter((a) => a?.c).length;
+        return [p.id, m.sessionId, p.nick, p.score, i + 1, p.bestStreak, correctCount, JSON.stringify(answers), Math.round(p.timeMs ?? 0)];
+      });
+      for (let i = 0; i < rows.length; i += 11) {
+        const chunk = rows.slice(i, i + 11);
+        stmts.push(
+          db
+            .prepare(`INSERT INTO players (id, session_id, nickname, score, rank, best_streak, correct_count, answers, time_ms) VALUES ${chunk.map(() => "(?,?,?,?,?,?,?,?,?)").join(",")}`)
+            .bind(...chunk.flat()),
+        );
+      }
+      await db.batch(stmts);
+      s.reportSaved = true;
+      await this.save();
+      return true;
+    } catch (e) {
+      console.error("ghi báo cáo vào D1 lỗi", e);
+      return false;
+    }
+  }
+
+  private async scheduleReportRetry(): Promise<void> {
+    const s = this.s!;
+    s.reportTries = (s.reportTries ?? 0) + 1;
+    await this.save();
+    // Thử lại thưa dần (5 giây → tối đa 5 phút/lần, khoảng 2 giờ) để D1 trục trặc tạm thời không làm mất báo cáo
+    if (s.reportTries <= 30) await this.ctx.storage.setAlarm(Date.now() + Math.min(300_000, 5_000 * s.reportTries));
+  }
+
+  async alarm(): Promise<void> {
+    const s = this.s;
+    if (!s) return;
+    if (s.status === "finished") {
+      if (!s.reportSaved && !(await this.persistReport())) await this.scheduleReportRetry();
+      return;
+    }
+    if (s.status === "question") return this.reveal();
+    if (s.status === "running") return this.sendDash(); // tự làm: báo thức chỉ để gộp cập nhật bảng theo dõi (mỗi giây một lần)
+    if (s.status === "lobby" && this.lobbyDirty) {
+      this.lobbyDirty = false;
+      this.broadcast({ type: "lobby", count: this.activePlayers().length });
+      this.sendRoster();
+    }
+  }
+
+  // ---------- Hỗ trợ ----------
+
+  private markLobbyDirty(): void {
+    // Gộp cập nhật phòng chờ: tối đa ~1 tin chung mỗi giây
+    if (this.s?.status !== "lobby" || this.lobbyDirty) return;
+    this.lobbyDirty = true;
+    void this.ctx.storage.setAlarm(Date.now() + 1000);
+  }
+
+  /** Danh sách người chơi cho host: tên, đang kết nối không, đã trả lời câu hiện tại chưa. */
+  private sendRoster(target?: WebSocket): void {
+    if (!this.s) return;
+    const online = new Set(this.connectedPlayerIds());
+    const players = this.activePlayers()
+      .sort((a, b) => a.nick.localeCompare(b.nick))
+      .map((p) => ({ id: p.id, nick: p.nick, connected: online.has(p.id), answered: this.answers.has(p.id) }));
+    const text = JSON.stringify({
+      type: "roster",
+      players,
+      answered: players.filter((p) => p.connected && p.answered).length,
+      total: players.filter((p) => p.connected).length,
+    });
+    if (target) return void safeSend(target, text);
+    for (const ws of this.ctx.getWebSockets()) {
+      if ((ws.deserializeAttachment() as Attachment).role === "host") safeSend(ws, text);
+    }
+  }
+
+  /** Người chơi vào/ra/bị loại: ở phòng chờ gộp mỗi giây một lần, các giai đoạn khác gửi ngay. */
+  private rosterChanged(): void {
+    if (this.s?.status === "lobby") this.markLobbyDirty();
+    else if (this.s?.status === "running") this.markDashDirty();
+    else this.sendRoster();
+  }
+
+  /** Lộ đáp án sớm khi mọi người còn kết nối đều đã trả lời (có ít nhất một người). */
+  private async maybeRevealEarly(): Promise<void> {
+    if (this.s?.status !== "question") return;
+    const ids = this.connectedPlayerIds();
+    if (ids.length > 0 && ids.every((id) => this.answers.has(id))) await this.reveal();
+  }
+
+  private activePlayers(): PlayerState[] {
+    return Object.values(this.s!.players).filter((p) => !p.kicked);
+  }
+
+  private ranking(): PlayerState[] {
+    // Điểm cao hơn xếp trên; bằng điểm thì ai dùng ít thời gian hơn xếp trên; bằng cả hai thì theo tên
+    return this.activePlayers().sort((a, b) => b.score - a.score || (a.timeMs ?? 0) - (b.timeMs ?? 0) || a.nick.localeCompare(b.nick));
+  }
+
+  private connectedPlayerIds(): string[] {
+    const ids = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== 1) continue; // chỉ tính kết nối đang mở (không tính đang đóng)
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role === "player" && !this.s!.players[a.playerId]?.kicked) ids.add(a.playerId);
+    }
+    return [...ids];
+  }
+
+  private broadcast(obj: unknown): void {
+    const text = JSON.stringify(obj);
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role !== "anon") safeSend(ws, text);
+    }
+  }
+
+  /** Câu hỏi gửi xuống client: KHÔNG có đáp án đúng. */
+  private publicQuestion() {
+    const s = this.s!;
+    const q = s.quiz[s.pos];
+    return {
+      pos: s.pos,
+      total: s.quiz.length,
+      qtype: q.type,
+      prompt: q.prompt,
+      options: q.options,
+      timeLimitSec: q.timeLimitSec,
+      endsAt: s.endsAt,
+      serverNow: Date.now(),
+    };
+  }
+
+  private publicState() {
+    const s = this.s!;
+    return {
+      status: s.status,
+      locked: s.locked,
+      pos: s.pos,
+      total: s.quiz.length,
+      count: this.activePlayers().length,
+      mode: s.mode ?? "live",
+    };
+  }
+
+  private playerState(p: PlayerState) {
+    const s = this.s!;
+    if (s.mode === "self") return this.selfPlayerState(p);
+    const ranked = this.ranking();
+    const d = s.status === "reveal" ? this.revealData() : null;
+    return {
+      ...this.publicState(),
+      score: p.score,
+      streak: p.streak,
+      rank: ranked.findIndex((x) => x.id === p.id) + 1,
+      answered: this.answers.has(p.id),
+      // Gửi đủ để vào lại giữa chừng thấy đúng màn hình: câu hỏi, kết quả câu vừa xong, hoặc bục vinh danh
+      question: s.status === "question" || s.status === "reveal" ? this.publicQuestion() : null,
+      reveal: d ? d.forPlayers : null,
+      result: d ? d.resultFor(p) : null,
+      podium: s.status === "finished" ? this.podium() : null,
+    };
+  }
+
+  // =====================================================================
+  // Chế độ tự làm bài: mỗi học sinh có câu hiện tại, đồng hồ và đáp án riêng.
+  // Server giao từng câu khi học sinh bấm "Câu tiếp"; đáp án đúng chỉ gửi sau khi người đó đã trả lời hoặc hết giờ.
+  // =====================================================================
+
+  private ansOf(id: string): (AnswerRec | null)[] {
+    let a = this.selfAns.get(id);
+    if (!a) this.selfAns.set(id, (a = []));
+    return a;
+  }
+
+  private async savePlayer(p: PlayerState): Promise<void> {
+    await this.ctx.storage.put(`pl:${p.id}`, { p, a: this.ansOf(p.id) });
+  }
+
+  private limitMs(i: number): number | null {
+    const t = this.s!.quiz[i].timeLimitSec;
+    return t === null ? null : t * 1000;
+  }
+
+  /** Câu hiện tại của người này đã xong phần làm chưa (đã trả lời, đã chốt, hoặc đã quá hạn nhận đáp án). */
+  private settled(p: PlayerState): boolean {
+    const i = p.pq ?? -1;
+    if (i < 0 || p.done) return false;
+    if (this.ansOf(p.id)[i] || p.closed === i) return true;
+    const lim = this.limitMs(i);
+    if (lim !== null && Date.now() > (p.pStart ?? 0) + lim + GRACE_MS + MAX_COMPENSATION_MS) {
+      this.closeQuestion(p, i); // bỏ qua: chuỗi đúng về 0, tính đủ thời gian giới hạn
+      return true;
+    }
+    return false;
+  }
+
+  /** Chốt câu i của người này mà không có đáp án được tính (hết giờ hoặc đáp án đến quá muộn). Chỉ chốt một lần. */
+  private closeQuestion(p: PlayerState, i: number): void {
+    if (p.closed === i) return;
+    p.closed = i;
+    p.streak = 0;
+    const lim = this.limitMs(i);
+    if (lim !== null) p.timeMs = (p.timeMs ?? 0) + lim;
+  }
+
+  private completed(p: PlayerState): number {
+    if (p.done) return this.s!.quiz.length;
+    const i = p.pq ?? -1;
+    return i < 0 ? 0 : i + (this.settled(p) ? 1 : 0);
+  }
+
+  private selfQuestion(p: PlayerState) {
+    const s = this.s!;
+    const i = p.pq!;
+    const q = s.quiz[i];
+    const lim = this.limitMs(i);
+    return {
+      pos: i,
+      total: s.quiz.length,
+      qtype: q.type,
+      prompt: q.prompt,
+      options: q.options,
+      timeLimitSec: q.timeLimitSec,
+      endsAt: lim === null ? null : (p.pStart ?? Date.now()) + lim,
+      serverNow: Date.now(),
+      self: true,
+    };
+  }
+
+  private selfFeedback(p: PlayerState, i: number) {
+    const s = this.s!;
+    const q = s.quiz[i];
+    const rec = this.ansOf(p.id)[i] ?? null;
+    const rank = this.ranking().findIndex((x) => x.id === p.id) + 1;
+    return {
+      reveal: { type: "reveal", pos: i, correct: q.correct, explanation: q.explanation ?? null, count: this.activePlayers().length, stats: {}, self: true },
+      result: {
+        type: "result",
+        pos: i,
+        correct: rec?.correct ?? false,
+        answered: !!rec,
+        points: rec?.points ?? 0,
+        base: rec?.base ?? 0,
+        timeBonus: rec?.timeBonus ?? 0,
+        streakBonus: rec?.streakBonus ?? 0,
+        streak: p.streak,
+        score: p.score,
+        rank: rank || null,
+      },
+    };
+  }
+
+  private selfDone(p: PlayerState) {
+    const ranked = this.ranking();
+    const a = this.ansOf(p.id);
+    return {
+      type: "done",
+      score: p.score,
+      rank: ranked.findIndex((x) => x.id === p.id) + 1 || null,
+      correct: a.filter((r) => r?.correct).length,
+      total: this.s!.quiz.length,
+      count: ranked.length,
+    };
+  }
+
+  private selfPlayerState(p: PlayerState) {
+    const s = this.s!;
+    const ranked = this.ranking();
+    const base = { ...this.publicState(), score: p.score, streak: p.streak, rank: ranked.findIndex((x) => x.id === p.id) + 1, answered: false, podium: s.status === "finished" ? this.podium() : null };
+    if (s.status !== "running") return { ...base, question: null, reveal: null, result: null, stage: s.status === "finished" ? "finished" : "waiting" };
+    if (p.done) return { ...base, question: null, reveal: null, result: null, stage: "done", done: this.selfDone(p) };
+    const i = p.pq ?? -1;
+    if (i < 0) return { ...base, question: null, reveal: null, result: null, stage: "waiting" };
+    if (this.settled(p)) {
+      const f = this.selfFeedback(p, i);
+      return { ...base, question: this.selfQuestion(p), reveal: f.reveal, result: f.result, stage: "feedback" };
+    }
+    return { ...base, question: this.selfQuestion(p), reveal: null, result: null, stage: "answering" };
+  }
+
+  private sendTo(playerId: string, obj: unknown): void {
+    const text = JSON.stringify(obj);
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role === "player" && a.playerId === playerId) safeSend(ws, text);
+    }
+  }
+
+  /** Giao câu idx cho một người; đồng hồ của người đó bắt đầu từ lúc này (đồng hồ của server). */
+  private async issue(p: PlayerState, idx: number, send = true): Promise<void> {
+    p.pq = idx;
+    p.pStart = Date.now();
+    await this.savePlayer(p);
+    if (send) this.sendTo(p.id, { type: "question", ...this.selfQuestion(p) });
+    this.markDashDirty();
+  }
+
+  private async startSelf(): Promise<void> {
+    const s = this.s!;
+    s.status = "running";
+    s.firstStartedAt = Date.now();
+    await this.save();
+    // Chỉ giao câu 1 cho người đang kết nối; người đang rớt mạng được giao khi nối lại (để giờ làm bài không trôi lúc họ offline)
+    for (const id of this.connectedPlayerIds()) {
+      const p = s.players[id];
+      if (p) await this.issue(p, 0);
+    }
+    this.sendDash();
+  }
+
+  private async onSelfPlayer(ws: WebSocket, p: PlayerState, msg: Record<string, unknown>): Promise<void> {
+    const s = this.s!;
+    if (s.status !== "running") return;
+    const now = Date.now();
+    const i = p.pq ?? -1;
+    const send = (o: unknown) => safeSend(ws, JSON.stringify(o));
+
+    if (msg.type === "answer") {
+      if (p.done || i < 0 || msg.pos !== i) return;
+      const a = this.ansOf(p.id);
+      if (a[i]) {
+        // Báo nhận lại kèm kết quả: tin "ack"/kết quả trước có thể đã mất do mạng yếu
+        send({ type: "ack", pos: i });
+        const f = this.selfFeedback(p, i);
+        send(f.reveal);
+        return void send(f.result);
+      }
+      if (p.closed === i) return void send({ type: "late", pos: i });
+      if (!Array.isArray(msg.response) || msg.response.length > 8) return;
+      if (!msg.response.every((x) => typeof x === "string" && x.length <= 100)) return;
+      const q = s.quiz[i];
+      const limitMs = this.limitMs(i);
+      const elapsedMs = creditedElapsed(now - (p.pStart ?? now), msg.clientMs);
+      if (!isWithinDeadline(elapsedMs, limitMs)) {
+        this.closeQuestion(p, i);
+        await this.savePlayer(p);
+        this.markDashDirty();
+        return void send({ type: "late", pos: i });
+      }
+      const isCorrect = judge(msg.response as string[], q.correct);
+      const res = computeScore({ isCorrect, basePoints: q.points, timeLimitMs: limitMs, elapsedMs, streakBefore: p.streak, timeBonus: s.timeBonus, streakBonus: s.streakBonus });
+      p.timeMs = (p.timeMs ?? 0) + elapsedMs;
+      a[i] = { response: msg.response as string[], elapsedMs, points: res.points, base: res.base, timeBonus: res.timeBonus, streakBonus: res.streakBonus, correct: isCorrect };
+      p.score += res.points;
+      p.streak = res.streakAfter;
+      p.bestStreak = Math.max(p.bestStreak, p.streak);
+      await this.savePlayer(p);
+      send({ type: "ack", pos: i });
+      const f = this.selfFeedback(p, i); // tự làm: biết đúng/sai ngay sau khi trả lời
+      send(f.reveal);
+      send(f.result);
+      this.markDashDirty();
+      return;
+    }
+
+    if (msg.type === "timeup") {
+      if (p.done || i < 0 || msg.pos !== i) return;
+      if (!this.ansOf(p.id)[i] && p.closed !== i) {
+        const lim = this.limitMs(i);
+        // Chỉ chốt khi giờ của SERVER thật sự đã hết (cho lệch 0,3 giây)
+        if (lim === null || now < (p.pStart ?? 0) + lim - 300) return;
+        this.closeQuestion(p, i);
+        await this.savePlayer(p);
+        this.markDashDirty();
+      }
+      const f = this.selfFeedback(p, i);
+      send(f.reveal);
+      send(f.result);
+      return;
+    }
+
+    if (msg.type === "next") {
+      const pos = msg.pos;
+      if (typeof pos !== "number") return;
+      if (pos === i && !p.done && this.settled(p)) {
+        if (i + 1 >= s.quiz.length) {
+          p.done = true;
+          await this.savePlayer(p);
+          send(this.selfDone(p));
+          this.markDashDirty();
+        } else await this.issue(p, i + 1);
+      } else if (p.done && pos === i) send(this.selfDone(p)); // "Câu tiếp" gửi lặp: gửi lại kết quả
+      else if (pos + 1 === i) send({ type: "question", ...this.selfQuestion(p) }); // đã sang câu mới mà tin bị mất: gửi lại
+    }
+  }
+
+  private markDashDirty(): void {
+    if (this.s?.status !== "running") return;
+    // Gộp cập nhật bảng theo dõi: tối đa khoảng một lần mỗi giây dù 70 học sinh làm cùng lúc
+    if (this.dashTimer) return;
+    this.dashTimer = true;
+    void this.ctx.storage.setAlarm(Date.now() + 1000);
+  }
+
+  private dashTimer = false;
+
+  private dashData() {
+    const s = this.s!;
+    const online = new Set(this.connectedPlayerIds());
+    const total = s.quiz.length;
+    const perQ = Array.from({ length: total }, () => ({ answered: 0, correct: 0 }));
+    const rows = this.ranking().map((p) => {
+      let nAns = 0;
+      let nOk = 0;
+      this.ansOf(p.id).forEach((r, i) => {
+        if (!r) return;
+        nAns++;
+        perQ[i].answered++;
+        if (r.correct) {
+          nOk++;
+          perQ[i].correct++;
+        }
+      });
+      const i = p.pq ?? -1;
+      const stage = p.done ? "done" : i < 0 ? "waiting" : this.settled(p) ? "review" : "answering";
+      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage };
+    });
+    return { type: "dash", total, rows, perQ, finished: rows.filter((r) => r.stage === "done").length, count: rows.length, connected: rows.filter((r) => r.connected).length };
+  }
+
+  private sendDash(target?: WebSocket): void {
+    this.dashTimer = false;
+    if (!this.s || this.s.status !== "running") return;
+    const text = JSON.stringify(this.dashData());
+    if (target) return void safeSend(target, text);
+    for (const ws of this.ctx.getWebSockets()) {
+      if ((ws.deserializeAttachment() as Attachment).role === "host") safeSend(ws, text);
+    }
+  }
+}

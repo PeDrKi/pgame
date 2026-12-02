@@ -1,0 +1,378 @@
+import { useEffect, useRef, useState } from "react";
+import { openSocket, type Msg } from "./lib";
+import { api, ApiError, setUnauthorizedHandler } from "./api";
+import { Library } from "./Library";
+import { Reports } from "./Reports";
+import { CreateRoom, emptyDraft, type Draft } from "./CreateRoom";
+import { blankEditor, type EditorState } from "./Editor";
+import { Icon, type IconName } from "./icons";
+import { Dashboard, type Dash, type DashRow } from "./Dashboard";
+import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion, type RevealInfo } from "./ui";
+
+const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giáo viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
+const SESSION_STORE = "quiz:hostSession";
+
+const PIN_STORE = "quiz:hostPin";
+const readStore = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+async function requestLogin(key: string): Promise<{ token?: string; error?: string }> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }), signal: ctl.signal });
+    if (res.status === 401) return { error: "Sai mã giáo viên." };
+    if (!res.ok) return { error: "Máy chủ chưa sẵn sàng, hãy thử lại sau ít phút." };
+    return { token: ((await res.json()) as { token: string }).token };
+  } catch {
+    return { error: ctl.signal.aborted ? "Mạng chậm quá nên chưa đăng nhập được. Hãy bấm lại." : "Không kết nối được máy chủ. Kiểm tra mạng rồi bấm lại." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const dropStore = (...ks: string[]) => { for (const k of ks) { try { localStorage.removeItem(k); } catch { /* bỏ qua */ } } };
+
+function Login(props: { message: string; onLogin: (key: string) => Promise<string | null> }) {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function submit(e: { preventDefault: () => void }) {
+    e.preventDefault();
+    if (!key || busy) return;
+    setBusy(true);
+    setErr((await props.onLogin(key)) ?? "");
+    setBusy(false);
+  }
+  return (
+    <main className="screen center">
+      <form className="card login" onSubmit={submit}>
+        <div className="brand big"><span className="logo">P</span> PGame</div>
+        <h1>Đăng nhập giáo viên</h1>
+        {props.message ? <p className="warn" role="status">{props.message}</p> : null}
+        <label className="field">
+          <span className="label">Mã giáo viên</span>
+          <input type="password" autoComplete="current-password" autoFocus value={key} onChange={(e) => setKey(e.target.value)} />
+        </label>
+        {err ? <p className="error" role="alert">{err}</p> : null}
+        <button className="btn primary big" type="submit" disabled={!key || busy}>{busy ? "Đang đăng nhập…" : "Đăng nhập"}</button>
+        <p className="muted small">Chỉ cần nhập một lần; trình duyệt này sẽ nhớ cho đến khi bạn chọn đăng xuất.</p>
+      </form>
+    </main>
+  );
+}
+
+export function Host() {
+  // Nhớ phòng đang chạy: giáo viên tải lại trang hoặc rớt mạng vẫn quay lại đúng phòng
+  const [pin, setPin] = useState<string | null>(() => readStore(PIN_STORE));
+  const [token, setToken] = useState(() => readStore(SESSION_STORE) ?? "");
+  const [auth, setAuth] = useState<"checking" | "out" | "in">(() => (readStore(SESSION_STORE) || readStore(KEY_STORE) ? "checking" : "out"));
+  const [loginMsg, setLoginMsg] = useState("");
+  const [tab, setTab] = useState<Tab>("create");
+  const created = (p: string) => { try { localStorage.setItem(PIN_STORE, p); } catch { /* bỏ qua */ } setPin(p); };
+  const leave = (t?: "reports") => { dropStore(PIN_STORE); setPin(null); if (t) setTab(t); };
+  // Đề đang chọn để tạo phòng và đề đang soạn nằm ở đây để chuyển tab qua lại không mất
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const createRoomWith = (d: { id: string | null; title: string; text: string }) => {
+    setDraft((cur) => ({ ...cur, text: d.text, title: d.title, quizId: d.id }));
+    setTab("create");
+  };
+
+  const signOut = (msg = "") => {
+    dropStore(SESSION_STORE, KEY_STORE, PIN_STORE);
+    setToken("");
+    setPin(null);
+    setEditor(null);
+    setDraft(emptyDraft());
+    setAuth("out");
+    setLoginMsg(msg);
+  };
+
+  async function login(key: string): Promise<string | null> {
+    const r = await requestLogin(key);
+    if (!r.token) return r.error ?? "Không đăng nhập được.";
+    try { localStorage.setItem(SESSION_STORE, r.token); } catch { /* bỏ qua */ }
+    dropStore(KEY_STORE);
+    setToken(r.token);
+    setLoginMsg("");
+    setAuth("in");
+    return null;
+  }
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => signOut("Phiên đăng nhập đã hết hạn, hãy nhập lại mã."));
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  // Mở trang: kiểm tra phiên đã lưu. Chỉ khi máy chủ nói "không hợp lệ" mới đăng xuất; mạng yếu thì cứ vào, các lệnh sau sẽ tự thử lại.
+  useEffect(() => {
+    if (auth !== "checking") return;
+    if (token) {
+      api("/api/me", token, { timeoutMs: 8000 }).then(
+        () => setAuth("in"),
+        (e) => { if (!(e instanceof ApiError && e.status === 401)) setAuth("in"); },
+      );
+      return;
+    }
+    // Bản cũ lưu thẳng mã giáo viên trong trình duyệt: đổi một lần sang phiên đăng nhập rồi xóa mã đó đi
+    const legacy = readStore(KEY_STORE);
+    if (!legacy) return setAuth("out");
+    login(legacy).then((err) => { if (err) { dropStore(KEY_STORE); setAuth("out"); } });
+  }, []);
+
+  if (auth === "checking") return <main className="screen center"><p className="muted">Đang kiểm tra đăng nhập…</p></main>;
+  if (auth === "out") return <Login message={loginMsg} onLogin={login} />;
+  if (pin) return <HostRoom pin={pin} hostKey={token} onLeave={leave} onAuthFail={() => signOut("Phiên đăng nhập không còn hợp lệ, hãy nhập lại mã.")} />;
+  return (
+    <div className="tapp">
+      <header className="thead">
+        <div className="thead-in">
+          <div className="brand"><span className="logo">P</span> PGame <span className="role">Giáo viên</span></div>
+          <nav className="tnav" aria-label="Chức năng">
+            {TABS.map(([k, label, icon]) => (
+              <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+                <Icon name={icon} size={20} /><span>{label}</span>
+              </button>
+            ))}
+          </nav>
+          <button className="btn sm ghost signout" onClick={() => confirm("Đăng xuất khỏi trình duyệt này?") && signOut()}><Icon name="logout" size={18} /><span>Đăng xuất</span></button>
+        </div>
+      </header>
+      <main className="tmain">
+        {tab === "create" ? <CreateRoom hostKey={token} draft={draft} setDraft={setDraft} onCreated={created} onCompose={() => { setEditor((e) => e ?? blankEditor()); setTab("library"); }} /> : null}
+        {tab === "library" ? <Library hostKey={token} editor={editor} setEditor={setEditor} onCreateRoom={createRoomWith} /> : null}
+        {tab === "reports" ? <Reports hostKey={token} /> : null}
+      </main>
+    </div>
+  );
+}
+
+type Tab = "create" | "library" | "reports";
+const TABS: readonly (readonly [Tab, string, IconName])[] = [["create", "Tạo phòng", "play"], ["library", "Kho bộ đề", "book"], ["reports", "Báo cáo", "chart"]];
+
+interface RosterPlayer { id: string; nick: string; connected: boolean; answered: boolean }
+
+/** Danh sách người chơi của host, có nút loại. Ở phòng chờ hiện dạng thẻ tên; khi đang chơi hiện thêm trạng thái đã trả lời. */
+function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick: (p: RosterPlayer) => void }) {
+  if (props.players.length === 0) return <p className="muted">Chưa có ai vào phòng.</p>;
+  return (
+    <ul className="roster" aria-label="Danh sách người chơi">
+      {props.players.map((p) => (
+        <li key={p.id} className={p.connected ? "" : "off"}>
+          <span className="nick">
+            {props.showAnswered ? (p.answered ? "✓ " : "… ") : ""}
+            {p.nick}
+            {p.connected ? "" : " (mất kết nối)"}
+          </span>
+          <button className="x" aria-label={`Loại ${p.nick}`} title={`Loại ${p.nick}`} onClick={() => props.onKick(p)}>×</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Stage = "connecting" | "lobby" | "question" | "reveal" | "running" | "finished";
+
+function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey: string; onLeave: (tab?: "reports") => void; onAuthFail: () => void }) {
+  const [stage, setStage] = useState<Stage>("connecting");
+  const [count, setCount] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [q, setQ] = useState<PublicQuestion | null>(null);
+  const [rev, setRev] = useState<RevealInfo | null>(null);
+  const [podium, setPodium] = useState<{ nick: string; score: number }[]>([]);
+  const [authErr, setAuthErr] = useState(false);
+  const [roster, setRoster] = useState<RosterPlayer[]>([]);
+  const [progress, setProgress] = useState({ answered: 0, total: 0 });
+  const sock = useRef<ReturnType<typeof openSocket> | null>(null);
+  const failsRef = useRef(0);
+  const [online, setOnline] = useState(false);
+  const [mode, setMode] = useState<"live" | "self">("live");
+  const [dash, setDash] = useState<Dash | null>(null);
+  const [prompts, setPrompts] = useState<string[]>([]);
+
+  useEffect(() => {
+    const s = openSocket(pin, {
+      onOpen: () => { failsRef.current = 0; setOnline(true); s.send({ type: "hostAuth", key: hostKey }); },
+      onClose: (code, everOpened) => {
+        setOnline(false);
+        if (code === 1008) setAuthErr(true);
+        else if (!everOpened && ++failsRef.current >= 3) {
+          // Chưa vào được lần nào: hỏi máy chủ xem phòng còn không. Chỉ khi máy chủ nói "không còn" mới quay về màn tạo phòng;
+          // nếu chỉ là mạng yếu (không trả lời được) thì ở lại và tiếp tục thử, không làm mất phòng đang chạy.
+          fetch(`/api/rooms/${pin}/status`).then((r) => { if (r.status === 404) onLeave(); }).catch(() => {});
+        }
+      },
+      onMsg: (m: Msg) => {
+        switch (m.type) {
+          case "hostReady":
+            setCount(m.count);
+            setLocked(m.locked);
+            setMode(m.mode === "self" ? "self" : "live");
+            if (Array.isArray(m.prompts)) setPrompts(m.prompts);
+            if (m.status === "lobby") setStage("lobby");
+            else if (m.status === "running") setStage("running");
+            else if (m.status === "question" && m.question) { setQ(stampQuestion(m.question)); setRev(null); setStage("question"); }
+            else if (m.status === "finished") { setPodium(m.podium ?? []); setStage("finished"); }
+            else {
+              if (m.question) setQ(stampQuestion(m.question));
+              setRev((m.reveal as RevealInfo | null) ?? null);
+              setStage("reveal");
+            }
+            break;
+          case "lobby": setCount(m.count); break;
+          case "dash":
+            setDash(m as unknown as Dash);
+            setCount(m.count);
+            setStage((st) => (st === "finished" ? st : "running"));
+            break;
+          case "roster":
+            setRoster(m.players);
+            setProgress({ answered: m.answered, total: m.total });
+            setCount(m.players.length);
+            break;
+          case "question": setQ(stampQuestion(m)); setRev(null); setStage("question"); break;
+          case "reveal": setRev(m as unknown as RevealInfo); setStage("reveal"); break;
+          case "final": setPodium(m.podium); setCount(m.count); setStage("finished"); break;
+        }
+      },
+    });
+    sock.current = s;
+    return () => s.close();
+  }, [pin, hostKey]);
+
+  const send = (type: string, extra: object = {}) => sock.current?.send({ type, ...extra });
+  const qpos = q?.pos; // lệnh next/skip kèm số câu hiện tại để gửi lại hay đến muộn cũng không nhảy câu hai lần
+  const joinUrl = `${location.origin}/p/${pin}`;
+  const kickRow = (r: DashRow) => { if (online && confirm(`Loại "${r.nick}" khỏi phòng?`)) send("kick", { playerId: r.id }); };
+  const kick = (p: RosterPlayer) => { if (online && confirm(`Loại "${p.nick}" khỏi phòng?`)) send("kick", { playerId: p.id }); };
+
+  if (authErr) return <main className="screen center"><p className="error">Phiên đăng nhập không còn hợp lệ (có thể mã giáo viên đã được đổi).</p><button className="btn primary" onClick={onAuthFail}>Đăng nhập lại</button></main>;
+
+  return (
+    <div className="tapp">
+      <header className="thead">
+        <div className="thead-in">
+          <div className="brand"><span className="logo">P</span> PGame</div>
+          <div className="roomchips">
+            <span className="chip big">PIN <strong>{pin}</strong></span>
+            <span className="chip big"><Icon name="users" size={16} /> {count}</span>
+            <span className={online ? "chip big live" : "chip big off"}>{online ? "Đang kết nối" : "Mất kết nối"}</span>
+          </div>
+          {stage !== "finished" ? (
+            <button className="btn sm danger-solid" disabled={!online} onClick={() => confirm(mode === "self" ? "Kết thúc buổi làm bài? Học sinh chưa làm xong sẽ bị chốt ở câu đang làm." : "Kết thúc lượt chơi?") && send("end")}>{mode === "self" ? "Kết thúc buổi" : "Kết thúc"}</button>
+          ) : null}
+        </div>
+      </header>
+      <main className="tmain room">
+
+      {!online && stage !== "connecting" ? (
+        <div className="offline" role="status">
+          Mất kết nối với máy chủ, đang tự nối lại. Các nút điều khiển tạm khóa để không bị mất lệnh; học sinh vẫn chơi bình thường.
+        </div>
+      ) : null}
+      {stage === "connecting" && <p className="muted">Đang kết nối… (mạng yếu thì có thể mất vài giây)</p>}
+
+      {stage === "lobby" && (
+        <>
+          <div className="card pincard">
+            <p className="muted">Học sinh vào địa chỉ <strong>{location.host}</strong> và nhập mã PIN</p>
+            <div className="pinbig">{pin}</div>
+            <p className="muted small">hoặc mở trực tiếp: {joinUrl}</p>
+          </div>
+          <div className="card row spread">
+            <div className="row" style={{ alignItems: "baseline" }}><div className="bignum" style={{ fontSize: 48 }}>{count}</div><div className="muted">người chơi</div></div>
+            <div className="row">
+              <button className="btn" disabled={!online} onClick={() => { setLocked(!locked); send("lock", { locked: !locked }); }}>
+                {locked ? "Mở phòng" : "Khóa phòng"}
+              </button>
+              <button className="btn primary" disabled={count === 0 || !online} onClick={() => send("start")}>{mode === "self" ? "Bắt đầu làm bài" : "Bắt đầu"}</button>
+            </div>
+          </div>
+          <div className="card">
+            <h3 style={{ marginBottom: 8 }}>Người chơi</h3>
+            <Roster players={roster} showAnswered={false} onKick={kick} />
+          </div>
+        </>
+      )}
+
+      {stage === "running" && (
+        <>
+          <div className="row">
+            <button className="btn" disabled={!online} onClick={() => { setLocked(!locked); send("lock", { locked: !locked }); }}>
+              {locked ? "Mở phòng (cho vào muộn)" : "Khóa phòng"}
+            </button>
+            <span className="muted">Học sinh vào muộn vẫn làm được từ câu 1 nếu phòng đang mở.</span>
+          </div>
+          {dash ? <Dashboard d={dash} prompts={prompts} online={online} onKick={kickRow} /> : <p className="muted">Đang tải bảng theo dõi…</p>}
+        </>
+      )}
+
+      {stage === "question" && q && (
+        <>
+          <div className="row spread">
+            <span className="muted">Câu {q.pos + 1}/{q.total}</span>
+            <Timer q={q} />
+          </div>
+          <h2 className="prompt">{q.prompt}</h2>
+          {q.qtype === "multi" ? <p className="muted">Câu có nhiều đáp án đúng: học sinh chọn tất cả rồi bấm Gửi.</p> : null}
+          <Options options={q.options} />
+          <div className="card" aria-live="polite">
+            <div className="row spread">
+              <strong>Đã trả lời {progress.answered}/{progress.total}</strong>
+              {progress.total > progress.answered ? <span className="muted">còn {progress.total - progress.answered} người</span> : <span className="muted">đã đủ</span>}
+            </div>
+            <div className="bar" style={{ marginTop: 8 }} aria-hidden>
+              <div style={{ width: `${progress.total ? (100 * progress.answered) / progress.total : 0}%` }} />
+            </div>
+          </div>
+          <div className="row">
+            <button className="btn" disabled={!online} onClick={() => send("skip", { pos: qpos })}>Kết thúc câu</button>
+            {q.timeLimitSec === null ? <span className="muted">Câu không giới hạn thời gian: tự kết thúc khi mọi người đã trả lời.</span> : null}
+          </div>
+          <details>
+            <summary>Người chơi ({roster.length}) — loại người chơi</summary>
+            <Roster players={roster} showAnswered onKick={kick} />
+          </details>
+        </>
+      )}
+
+      {stage === "reveal" && rev && q && (
+        <>
+          <div className="row spread">
+            <span className="muted">Câu {q.pos + 1}/{q.total}</span>
+            <button className="btn primary" disabled={!online} onClick={() => send("next", { pos: qpos })}>{q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp"}</button>
+          </div>
+          <h2 className="prompt">{q.prompt}</h2>
+          <Options options={q.options} reveal={{ correct: rev.correct, stats: rev.stats }} />
+          {rev.explanation ? <div className="card">{rev.explanation}</div> : null}
+          <h3>Top 5</h3>
+          <Leaderboard rows={rev.top5 ?? []} />
+          <details>
+            <summary>Người chơi ({roster.length}) — loại người chơi</summary>
+            <Roster players={roster} showAnswered={false} onKick={kick} />
+          </details>
+        </>
+      )}
+
+      {stage === "reveal" && !(rev && q) && (
+        <div className="card row spread">
+          <span className="muted">Đã tải lại trang giữa chừng. Bấm để sang câu tiếp theo.</span>
+          <button className="btn primary" disabled={!online} onClick={() => send("next", { pos: qpos })}>Câu tiếp</button>
+        </div>
+      )}
+
+      {stage === "finished" && (
+        <>
+          <h1 style={{ textAlign: "center" }}>Kết thúc</h1>
+          <Podium rows={podium} />
+          <p className="muted" style={{ textAlign: "center" }}>{count} người chơi. Báo cáo buổi này được lưu tự động (có thể mất vài giây).</p>
+          <div className="row" style={{ justifyContent: "center" }}>
+            <button className="btn primary" onClick={() => onLeave("reports")}>Xem báo cáo</button>
+            <button className="btn" onClick={() => onLeave()}>Tạo phòng mới</button>
+          </div>
+        </>
+      )}
+      </main>
+    </div>
+  );
+}

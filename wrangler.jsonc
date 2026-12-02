@@ -1,0 +1,38 @@
+{
+	"name": "pgame",
+	"main": "src/worker/index.ts",
+	"compatibility_date": "2025-09-01",
+	"assets": {
+		"directory": "./dist",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*",
+			"/ws/*"
+		]
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "ROOM",
+				"class_name": "Room"
+			}
+		]
+	},
+	// Không ghi database_id: khi deploy lần đầu Wrangler tự tạo database "quiz-db" (nếu cần id thì chạy `npx wrangler d1 create quiz-db`)
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "quiz-db",
+			"migrations_dir": "migrations",
+			"database_id": "16c1623f-2fda-4f3a-bb34-f85c991e91e2"
+		}
+	],
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"Room"
+			]
+		}
+	]
+}

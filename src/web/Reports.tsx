@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import { Icon } from "./icons";
+
+interface SessionRow { id: string; title: string; pin: string; finished_at: number; played_count: number; question_count: number; player_count: number; avg_score: number | null }
+interface Answer { r: string[]; c: number; ms: number; p: number }
+interface Report {
+  session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number };
+  players: { rank: number; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; answers: (Answer | null)[] }[];
+  questions: { position: number; prompt: string; options: { id: string; text: string }[]; correct: string[]; answered: number; unanswered: number; correctCount: number; pctCorrect: number; avgSec: number | null; optionCounts: Record<string, number> }[];
+}
+
+const fmt = (t: number) => new Date(t).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const medal = (r: number) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : String(r));
+const cell = (v: string | number) => { const s = String(v); return /[",;\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+/** CSV mở được trong Excel (có BOM): mỗi người một dòng, mỗi câu một cột (đáp án đã chọn, đúng/sai). */
+export function reportToCsv(r: Report): string {
+  const head = ["Hạng", "Biệt danh", "Điểm", "Tổng thời gian (giây)", "Số câu đúng", "Chuỗi đúng dài nhất", ...r.questions.map((q) => `Câu ${q.position + 1}`)];
+  const rows = r.players.map((p) => [
+    p.rank, p.nickname, p.score, p.timeSec, p.correctCount, p.bestStreak,
+    ...r.questions.map((q) => { const a = p.answers[q.position]; return a ? `${a.r.map((x) => x.toUpperCase()).join("|")} (${a.c ? "đúng" : "sai"}, ${a.p}đ)` : "không trả lời"; }),
+  ]);
+  return "﻿" + [head, ...rows].map((x) => x.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function Reports(props: { hostKey: string }) {
+  const [rows, setRows] = useState<SessionRow[] | null>(null);
+  const [open, setOpen] = useState<Report | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+
+  const load = () => {
+    setErr("");
+    api<{ sessions: SessionRow[] }>("/api/sessions", props.hostKey).then((r) => setRows(r.sessions), (e) => { setRows([]); setErr(e.message); });
+  };
+  useEffect(load, [props.hostKey]);
+
+  async function show(id: string) {
+    setBusy(true); setErr("");
+    try { setOpen(await api<Report>(`/api/sessions/${id}`, props.hostKey)); window.scrollTo({ top: 0 }); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  async function del(r: { id: string; title: string }) {
+    if (!confirm(`Xóa báo cáo "${r.title}"? Không khôi phục được.`)) return;
+    try { await api(`/api/sessions/${r.id}`, props.hostKey, { method: "DELETE" }); setOpen(null); load(); } catch (e) { setErr((e as Error).message); }
+  }
+
+  if (open) {
+    const s = open.session;
+    const avg = open.players.length ? Math.round(open.players.reduce((a, p) => a + p.score, 0) / open.players.length) : 0;
+    const hardest = [...open.questions].sort((a, b) => a.pctCorrect - b.pctCorrect)[0];
+    const totalAns = open.questions.reduce((a, x) => a + x.answered + x.unanswered, 0);
+    const totalOk = open.questions.reduce((a, x) => a + x.correctCount, 0);
+    const pct = totalAns ? Math.round((100 * totalOk) / totalAns) : 0;
+    return (
+      <>
+        <div className="phead">
+          <div className="row" style={{ gap: 10 }}>
+            <button className="btn sm ghost" onClick={() => setOpen(null)}><Icon name="back" size={18} /> Báo cáo</button>
+            <div>
+              <h1>{s.title}</h1>
+              <p className="muted">{fmt(s.finishedAt)} · PIN {s.pin}</p>
+            </div>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn primary" onClick={() => download(`bao-cao-${s.pin}.csv`, reportToCsv(open))}><Icon name="download" size={18} /> Tải bảng điểm</button>
+            <button className="btn ghost danger" onClick={() => del({ id: s.id, title: s.title })} aria-label="Xóa báo cáo" title="Xóa báo cáo"><Icon name="trash" size={18} /></button>
+          </div>
+        </div>
+
+        <div className="stats">
+          <div className="stat"><div className="stat-n">{s.playerCount}</div><div className="muted">người chơi</div></div>
+          <div className="stat"><div className="stat-n">{s.playedCount}/{s.questionCount}</div><div className="muted">câu đã chơi</div></div>
+          <div className="stat"><div className="stat-n">{avg}</div><div className="muted">điểm trung bình</div></div>
+          <div className="stat"><div className="stat-n">{pct}%</div><div className="muted">tỉ lệ đúng chung</div></div>
+        </div>
+        {hardest ? <p className="callout">Câu khó nhất: <strong>câu {hardest.position + 1}</strong>, chỉ {hardest.pctCorrect}% trả lời đúng.</p> : null}
+
+        <section className="panel" style={{ overflowX: "auto" }}>
+          <div className="panel-head"><h2>Bảng điểm</h2><span className="muted">Xếp theo điểm, bằng điểm thì ai nhanh hơn xếp trên</span></div>
+          <table className="table">
+            <thead><tr><th>Hạng</th><th>Biệt danh</th><th className="num">Điểm</th><th className="num">Thời gian</th><th className="num">Đúng</th><th className="num">Bỏ qua</th></tr></thead>
+            <tbody>
+              {open.players.map((p) => (
+                <tr key={p.rank + p.nickname}>
+                  <td className="rank">{medal(p.rank)}</td><td><strong>{p.nickname}</strong></td><td className="num">{p.score}</td><td className="num">{p.timeSec} giây</td><td className="num">{p.correctCount}/{s.playedCount}</td><td className="num">{p.unanswered}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head"><h2>Theo từng câu</h2></div>
+          <ol className="qreport">
+            {open.questions.map((x) => (
+              <li key={x.position}>
+                <strong>{x.prompt}</strong>
+                <div className="bar" aria-label={`${x.pctCorrect}% đúng`}><span className={x.pctCorrect < 50 ? "low" : ""} style={{ width: `${x.pctCorrect}%` }} /></div>
+                <div className="muted">
+                  {x.pctCorrect}% đúng ({x.correctCount}/{x.answered + x.unanswered}) · {x.unanswered} không trả lời{x.avgSec !== null ? ` · trung bình ${x.avgSec} giây` : ""}
+                </div>
+                <div className="optcounts">
+                  {x.options.map((o) => (
+                    <span key={o.id} className={x.correct.includes(o.id) ? "ok" : ""}>
+                      {o.id.toUpperCase()}. {o.text}: {x.optionCounts[o.id] ?? 0}{x.correct.includes(o.id) ? " ✓" : ""}
+                    </span>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </>
+    );
+  }
+
+  const shown = (rows ?? []).filter((r) => !q.trim() || r.title.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <>
+      <div className="phead">
+        <div>
+          <h1>Báo cáo</h1>
+          <p className="muted">Kết quả các buổi đã chơi. Báo cáo tự lưu khi buổi chơi kết thúc.</p>
+        </div>
+      </div>
+
+      {rows && rows.length > 4 ? (
+        <label className="search">
+          <Icon name="search" size={18} />
+          <input type="search" placeholder="Tìm theo tên buổi chơi…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm báo cáo" />
+        </label>
+      ) : null}
+      {err ? <p className="error" role="alert">{err}</p> : null}
+      {rows === null ? <div className="skeleton" aria-busy="true">Đang tải…</div> : null}
+      {rows && rows.length === 0 && !err ? (
+        <div className="empty">
+          <div className="empty-icon"><Icon name="chart" size={32} /></div>
+          <h2>Chưa có buổi chơi nào được lưu</h2>
+          <p className="muted">Báo cáo xuất hiện sau khi một buổi chơi kết thúc.</p>
+        </div>
+      ) : null}
+      <ul className="cards">
+        {shown.map((r) => (
+          <li key={r.id} className="qitem">
+            <div className="qitem-main">
+              <div className="qitem-title">{r.title}</div>
+              <div className="chips">
+                <span className="chip"><Icon name="clock" size={14} /> {fmt(r.finished_at)}</span>
+                <span className="chip"><Icon name="users" size={14} /> {r.player_count} người</span>
+                <span className="chip">{r.played_count}/{r.question_count} câu</span>
+                <span className="chip">TB {r.avg_score ?? 0} điểm</span>
+              </div>
+            </div>
+            <div className="qitem-actions">
+              <button className="btn sm primary" disabled={busy} onClick={() => show(r.id)}>Xem báo cáo</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

@@ -1,0 +1,4 @@
+# Tệp trong /assets có mã băm trong tên nên không bao giờ đổi nội dung: cho trình duyệt lưu lâu dài.
+# Lần mở sau (hoặc lúc cả lớp tải lại) không phải tải lại qua mạng yếu.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

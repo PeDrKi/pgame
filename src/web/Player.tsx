@@ -1,0 +1,461 @@
+import { useEffect, useRef, useState } from "react";
+import { openSocket, type Msg } from "./lib";
+import { ANSWER_STYLES, Options, Podium, stampQuestion, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
+
+type Phase = "join" | "resume" | "wait" | "question" | "answered" | "reveal" | "done" | "final" | "out";
+/** Trạng thái gửi đáp án: đang gửi (chưa có xác nhận từ server) / đã gửi / quá giờ nên không được tính. */
+type SendState = "sending" | "sent" | "late";
+interface DoneInfo { score: number; rank: number | null; correct: number; total: number; count: number }
+interface Saved { token: string; nickname: string; joined?: boolean }
+interface Pending { pos: number; response: string[]; clientMs: number }
+interface Result {
+  correct: boolean;
+  answered: boolean;
+  points: number;
+  base: number;
+  timeBonus: number;
+  streakBonus: number;
+  streak: number;
+  score: number;
+  rank: number | null;
+}
+
+const storeKey = (pin: string) => `quiz:player:${pin}`;
+function load(pin: string): Saved | null {
+  try { return JSON.parse(localStorage.getItem(storeKey(pin)) ?? "null"); } catch { return null; }
+}
+function save(pin: string, v: Saved | null) {
+  try {
+    if (v) localStorage.setItem(storeKey(pin), JSON.stringify(v));
+    else localStorage.removeItem(storeKey(pin));
+  } catch { /* trình duyệt chặn lưu: vẫn chơi được, chỉ không vào lại được sau khi tải lại trang */ }
+}
+/** Đã vào phòng thành công (bản lưu cũ không có trường joined cũng tính là đã vào). */
+const isJoined = (s: Saved | null): s is Saved => !!s && s.joined !== false;
+
+/** Mã vào lại do máy học sinh tự tạo (32 ký tự ngẫu nhiên): gửi "join" lại nhiều lần khi mạng đứt không tạo thêm người chơi. */
+function newToken(): string {
+  const b = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+const ERRORS: Record<string, string> = {
+  closed: "Phòng không nhận thêm người (đã bắt đầu, đang khóa hoặc đã kết thúc).",
+  full: "Phòng đã đầy.",
+  nickname_taken: "Tên này đã có người dùng, hãy chọn tên khác.",
+  bad_nickname: "Tên cần từ 1 đến 20 ký tự.",
+  bad_request: "Có lỗi khi vào phòng, hãy tải lại trang.",
+  invalid_token: "Không vào lại được phòng này.",
+};
+
+export function Player({ pin }: { pin: string }) {
+  const [phase, setPhase] = useState<Phase>(() => (isJoined(load(pin)) ? "resume" : "join"));
+  const [nick, setNick] = useState(() => load(pin)?.nickname ?? "");
+  const [me, setMe] = useState<string>(() => (isJoined(load(pin)) ? load(pin)!.nickname : ""));
+  const [connected, setConnected] = useState(false);
+  const [fails, setFails] = useState(0);
+  const [joining, setJoining] = useState(false);
+  const [err, setErr] = useState("");
+  const [count, setCount] = useState(0);
+  const [q, setQ] = useState<PublicQuestion | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [sendState, setSendState] = useState<SendState>("sending");
+  const [rev, setRev] = useState<RevealInfo | null>(null);
+  const [res, setRes] = useState<Result | null>(null);
+  const [podium, setPodium] = useState<{ nick: string; score: number }[]>([]);
+  const [score, setScore] = useState(0);
+  const [self, setSelf] = useState(false); // chế độ tự làm bài: học sinh tự bấm "Câu tiếp"
+  const [advancing, setAdvancing] = useState(false); // đã bấm "Câu tiếp", đang chờ server giao câu mới
+  const [doneInfo, setDoneInfo] = useState<DoneInfo | null>(null);
+  const [finalRank, setFinalRank] = useState<number | null>(null);
+  const sock = useRef<ReturnType<typeof openSocket> | null>(null);
+  const pending = useRef<Pending | null>(null); // đáp án đã bấm nhưng server chưa xác nhận: gửi lại đến khi được
+  const pendingJoin = useRef<{ nickname: string; token: string } | null>(null); // yêu cầu vào phòng chưa được trả lời
+
+  const phaseRef = useRef<Phase>(phase);
+  const qPosRef = useRef<number | null>(null);
+  phaseRef.current = phase;
+  qPosRef.current = q ? q.pos : null;
+
+  const inQuestion = phase === "question" || phase === "answered";
+  const cd = useCountdown(inQuestion ? q : null);
+  const timeUp = inQuestion && cd.secs === 0; // đồng hồ trên máy này đã về 0: khóa nút (server vẫn nhận đáp án đến muộn do mạng yếu, trong giới hạn bù)
+
+  const trySend = () => {
+    const pa = pending.current;
+    if (pa) sock.current?.send({ type: "answer", pos: pa.pos, response: pa.response, clientMs: pa.clientMs });
+  };
+
+  useEffect(() => {
+    const markJoined = (nickname: string) => {
+      const saved = load(pin);
+      if (saved) save(pin, { token: saved.token, nickname, joined: true });
+      pendingJoin.current = null;
+      setJoining(false);
+      setMe(nickname);
+    };
+
+    const s = openSocket(pin, {
+      onOpen: () => {
+        setConnected(true);
+        setFails(0);
+        const saved = load(pin);
+        if (isJoined(saved)) s.send({ type: "rejoin", token: saved.token });
+        else if (pendingJoin.current) s.send({ type: "join", ...pendingJoin.current }); // yêu cầu vào phòng bị đứt giữa chừng: gửi lại (cùng mã nên không bị trùng)
+      },
+      onClose: (code, everOpened) => {
+        setConnected(false);
+        if (code === 4000) { setPhase("out"); return; }
+        if (!everOpened) setFails((f) => f + 1);
+      },
+      onMsg: (m: Msg) => {
+        switch (m.type) {
+          case "joined":
+            markJoined(m.nickname);
+            setPhase("wait");
+            break;
+          case "rejoined": {
+            markJoined(m.nickname);
+            setScore(m.score);
+            setCount(m.count);
+            setAdvancing(false);
+            if (m.mode === "self") setSelf(true);
+            // Chế độ tự làm: quy "giai đoạn của riêng mình" về cùng các nhánh bên dưới
+            const st: string = m.mode === "self" ? ({ waiting: "lobby", answering: "question", feedback: "reveal", done: "done", finished: "finished" } as Record<string, string>)[m.stage as string] ?? "lobby" : m.status;
+            if (st === "lobby") setPhase("wait");
+            else if (st === "done") {
+              pending.current = null;
+              setDoneInfo((m.done as DoneInfo | undefined) ?? null);
+              setPhase("done");
+            } else if (st === "question" && m.question) {
+              const nq = stampQuestion(m.question);
+              // Cùng câu hỏi thì giữ mốc thời gian ban đầu (để tính đúng thời gian trả lời)
+              setQ((prev) => (prev && prev.pos === nq.pos ? prev : nq));
+              const pa = pending.current;
+              if (m.answered) {
+                pending.current = null;
+                setSendState("sent");
+                setPhase("answered");
+              } else if (pa && pa.pos === nq.pos) {
+                setSendState("sending");
+                setPhase("answered");
+                trySend(); // đáp án đã bấm lúc mất mạng: gửi ngay khi nối lại được
+              } else {
+                pending.current = null;
+                setPicked([]);
+                setPhase("question");
+              }
+            } else if (st === "reveal") {
+              pending.current = null;
+              if (m.question) setQ(stampQuestion(m.question));
+              setRev((m.reveal as RevealInfo | null) ?? null);
+              setRes((m.result as Result | null) ?? null);
+              setPhase("reveal");
+            } else if (st === "finished") {
+              pending.current = null;
+              setPodium(m.podium ?? []);
+              setFinalRank(m.rank || null);
+              setPhase("final");
+            }
+            break;
+          }
+          case "lobby": setCount(m.count); break;
+          case "question": {
+            if (m.self) setSelf(true);
+            setAdvancing(false);
+            // Tin câu hỏi gửi lặp (bấm "Câu tiếp" hai lần, hoặc server gửi lại vì mạng chậm): nếu đang ở đúng câu này thì giữ nguyên màn hình,
+            // không đặt lại ô đã chọn hay mốc thời gian
+            if (m.self && qPosRef.current === m.pos && phaseRef.current !== "wait") break;
+            pending.current = null;
+            setQ(stampQuestion(m));
+            setPicked([]);
+            setRev(null);
+            setRes(null);
+            setPhase("question");
+            break;
+          }
+          case "ack":
+            if (pending.current && m.pos === pending.current.pos) { pending.current = null; setSendState("sent"); }
+            break;
+          case "late":
+            if (pending.current && m.pos === pending.current.pos) { pending.current = null; setSendState("late"); }
+            break;
+          case "reveal":
+            pending.current = null; // đã chốt câu: không gửi lại nữa
+            setRev(m as unknown as RevealInfo);
+            setPhase("reveal");
+            break;
+          case "result": setRes(m as unknown as Result); setScore(m.score); break;
+          case "done":
+            pending.current = null;
+            setAdvancing(false);
+            setSelf(true);
+            setDoneInfo({ score: m.score, rank: m.rank, correct: m.correct, total: m.total, count: m.count });
+            setScore(m.score);
+            setPhase("done");
+            break;
+          case "final":
+            pending.current = null;
+            setPodium(m.podium);
+            if (typeof m.score === "number") setScore(m.score);
+            setFinalRank(m.rank || null);
+            setPhase("final");
+            break;
+          case "error":
+            pendingJoin.current = null;
+            setJoining(false);
+            if (m.code === "invalid_token") { save(pin, null); setPhase("join"); }
+            setErr(ERRORS[m.code] ?? "Có lỗi xảy ra.");
+            break;
+        }
+      },
+    });
+    sock.current = s;
+    return () => s.close();
+  }, [pin]);
+
+  // Đáp án chưa có xác nhận: cứ 2 giây gửi lại một lần (server nhận lặp cũng chỉ tính một lần và luôn trả lời xác nhận)
+  useEffect(() => {
+    if (phase !== "answered" || sendState !== "sending") return;
+    const t = setInterval(trySend, 2000);
+    return () => clearInterval(t);
+  }, [phase, sendState]);
+
+  // Tự làm bài: hết giờ mà chưa có kết quả thì xin server chốt câu (gửi lại mỗi 2 giây cho đến khi nhận được kết quả)
+  useEffect(() => {
+    if (!self || !q || !timeUp) return;
+    if (!(phase === "question" || (phase === "answered" && sendState === "late"))) return;
+    const go = () => sock.current?.send({ type: "timeup", pos: q.pos });
+    go();
+    const t = setInterval(go, 2000);
+    return () => clearInterval(t);
+  }, [self, q?.pos, timeUp, phase, sendState]);
+
+  // Tự làm bài: "Câu tiếp" chưa được server đáp lại (mạng yếu) thì gửi lại; server xử lý lặp lại an toàn
+  useEffect(() => {
+    if (!self || !advancing || !q || (phase !== "reveal")) return;
+    const t = setInterval(() => sock.current?.send({ type: "next", pos: q.pos }), 2500);
+    return () => clearInterval(t);
+  }, [self, advancing, q?.pos, phase]);
+
+  const goNext = () => {
+    if (!q || advancing) return;
+    setAdvancing(true);
+    sock.current?.send({ type: "next", pos: q.pos });
+  };
+
+  // Giữ màn hình điện thoại không tắt khi đang chơi (nếu trình duyệt hỗ trợ)
+  useEffect(() => {
+    if (phase === "join" || phase === "resume" || phase === "out") return;
+    let lock: { release: () => Promise<void> } | null = null;
+    const request = async () => {
+      try {
+        const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+        lock = (await nav.wakeLock?.request("screen")) ?? null;
+      } catch {
+        /* không hỗ trợ hoặc bị từ chối: bỏ qua */
+      }
+    };
+    void request();
+    const onVisible = () => { if (document.visibilityState === "visible") void request(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      void lock?.release().catch(() => {});
+    };
+  }, [phase === "join" || phase === "resume" || phase === "out"]);
+
+  const submit = (response: string[]) => {
+    if (!q || response.length === 0 || timeUp) return;
+    pending.current = { pos: q.pos, response, clientMs: Math.max(0, Math.round(performance.now() - q.receivedPerf)) };
+    setSendState("sending");
+    setPhase("answered");
+    trySend();
+  };
+
+  const doJoin = () => {
+    const nickname = nick.trim().replace(/\s+/g, " ");
+    if (!nickname || joining) return;
+    const prev = load(pin);
+    const token = prev && prev.joined === false ? prev.token : newToken(); // thử lại thì dùng lại đúng mã cũ
+    save(pin, { token, nickname, joined: false });
+    pendingJoin.current = { nickname, token };
+    setErr("");
+    setJoining(true);
+    sock.current?.send({ type: "join", nickname, token }); // nếu đang mất mạng thì tự gửi khi nối lại được
+  };
+
+  const netNotice =
+    !connected && fails >= 3 ? (
+      <p className="warn" role="status">
+        Chưa kết nối được máy chủ. Có thể do mạng yếu hoặc sai mã PIN. Ứng dụng vẫn đang tự thử lại; nếu lâu quá hãy{" "}
+        <a className="link" href={`/p/${pin}`}>tải lại trang</a>.
+      </p>
+    ) : null;
+
+  if (phase === "out") return <main className="screen center"><h1>Bạn đã rời phòng</h1><a className="link" href="/">Về trang chính</a></main>;
+
+  if (phase === "resume") {
+    return (
+      <main className="screen center">
+        <h1>Đang vào lại phòng…</h1>
+        <p className="muted">{me ? `Xin chào ${me}` : ""}</p>
+        {netNotice}
+      </main>
+    );
+  }
+
+  if (phase === "join") {
+    return (
+      <main className="screen center">
+        <h1>Phòng {pin}</h1>
+        <form
+          style={{ display: "grid", gap: 12, width: "100%", maxWidth: 360 }}
+          onSubmit={(e) => { e.preventDefault(); doJoin(); }}
+        >
+          <input value={nick} maxLength={20} placeholder="Biệt danh của bạn" onChange={(e) => setNick(e.target.value)} autoFocus disabled={joining} />
+          <button className="btn primary" disabled={nick.trim() === "" || joining}>
+            {joining ? (connected ? "Đang vào phòng…" : "Chờ có mạng để vào phòng…") : connected ? "Vào chơi" : "Vào chơi (gửi khi có mạng)"}
+          </button>
+          {err ? <p className="error" role="alert">{err}</p> : null}
+          {!connected && fails < 3 ? <p className="muted">Đang kết nối…</p> : null}
+        </form>
+        {netNotice}
+        <a className="link" href="/">Nhập PIN khác</a>
+      </main>
+    );
+  }
+
+  return (
+    <main className="screen">
+      {!connected ? (
+        <div className="offline" role="status">
+          Mất kết nối, đang tự nối lại. Đáp án bạn bấm vẫn được giữ và sẽ gửi khi có mạng.
+        </div>
+      ) : null}
+      <div className="row spread muted">
+        <span>{me}</span>
+        <span>{score} điểm</span>
+      </div>
+
+      {phase === "wait" && (
+        <div className="center screen" style={{ minHeight: "60vh" }}>
+          <h1>Đã vào phòng!</h1>
+          <p className="muted">Chờ giáo viên bắt đầu… ({count} người chơi)</p>
+        </div>
+      )}
+
+      {inQuestion && q && (
+        <>
+          <div className="row spread">
+            <span className="muted">Câu {q.pos + 1}/{q.total}</span>
+            <Timer q={q} />
+          </div>
+          <h2 className="prompt" style={{ fontSize: 24 }}>{q.prompt}</h2>
+
+          {q.qtype === "multi" ? (
+            <>
+              <p className="muted">Chọn tất cả đáp án đúng rồi bấm Gửi.</p>
+              <Options
+                options={q.options}
+                selected={picked}
+                disabled={phase === "answered" || timeUp}
+                onPick={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))}
+              />
+              <button className="btn primary" disabled={phase === "answered" || timeUp || picked.length === 0} onClick={() => submit(picked)}>Gửi</button>
+            </>
+          ) : (
+            <Options options={q.options} selected={picked} disabled={phase === "answered" || timeUp} onPick={(id) => { setPicked([id]); submit([id]); }} />
+          )}
+
+          {phase === "answered" && sendState === "sending" && (
+            <p className={connected ? "muted" : "warn"} role="status">
+              {connected ? "Đang gửi đáp án…" : "Chưa gửi được vì mất mạng. Máy sẽ tự gửi lại khi có mạng, bạn không cần bấm lại."}
+            </p>
+          )}
+          {phase === "answered" && sendState === "sent" && <p className="muted" role="status">Đã gửi đáp án ✓ Chờ kết quả…</p>}
+          {phase === "answered" && sendState === "late" && <p className="warn" role="status">Đã quá giờ nên đáp án không được tính. Chờ kết quả…</p>}
+          {phase === "question" && timeUp && <p className="muted" role="status">Hết giờ. Đang chốt kết quả…</p>}
+        </>
+      )}
+
+      {phase === "reveal" && (
+        <>
+          {res ? (
+            <div className="card" style={{ textAlign: "center" }}>
+              <div className={`verdict ${res.correct ? "ok" : "no"}`}>
+                {res.correct ? "Đúng!" : res.answered ? "Chưa đúng" : "Hết giờ"}
+              </div>
+              <div className="bignum">+{res.points}</div>
+              {res.correct ? (
+                <table className="breakdown">
+                  <tbody>
+                    <tr><td>Điểm cơ bản</td><td>+{res.base}</td></tr>
+                    <tr><td>Thưởng thời gian</td><td>+{res.timeBonus}</td></tr>
+                    <tr><td>Thưởng chuỗi đúng ({res.streak} liên tiếp)</td><td>+{res.streakBonus}</td></tr>
+                  </tbody>
+                </table>
+              ) : null}
+              <p style={{ fontSize: 20, fontWeight: 700 }}>Hạng {res.rank ?? "–"}{rev ? ` / ${rev.count}` : ""}</p>
+              <p className="muted">Chuỗi đúng: {res.streak}</p>
+            </div>
+          ) : <p className="muted">Đang tính điểm…</p>}
+          {rev && q ? (
+            <div className="card correctcard">
+              <div className="muted">Đáp án đúng</div>
+              {q.options
+                .filter((o) => rev.correct.includes(o.id))
+                .map((o) => (
+                  <div className="ok" key={o.id}>
+                    <span className="shape" style={{ background: ANSWER_STYLES[o.id]?.color ?? "var(--primary)" }} aria-hidden>{o.id.toUpperCase()}</span>
+                    <span>{o.text}</span>
+                  </div>
+                ))}
+            </div>
+          ) : null}
+          {rev?.explanation ? <div className="card">{rev.explanation}</div> : null}
+          {self ? (
+            <div style={{ textAlign: "center", display: "grid", gap: 8 }}>
+              <button className="btn primary" disabled={advancing} onClick={goNext}>
+                {advancing ? "Đang chuyển…" : q && q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp →"}
+              </button>
+              {advancing && !connected ? <p className="warn" role="status">Mất mạng, sẽ tự chuyển khi có mạng.</p> : null}
+            </div>
+          ) : (
+            <p className="muted" style={{ textAlign: "center" }}>Chờ câu tiếp theo…</p>
+          )}
+        </>
+      )}
+
+      {phase === "done" && (
+        <>
+          <h1 style={{ textAlign: "center" }}>Bạn đã làm xong!</h1>
+          <div className="card" style={{ textAlign: "center" }}>
+            <div className="muted">Điểm của bạn</div>
+            <div className="bignum">{doneInfo?.score ?? score}</div>
+            {doneInfo ? (
+              <>
+                <p style={{ fontSize: 20, fontWeight: 700 }}>Đúng {doneInfo.correct}/{doneInfo.total} câu</p>
+                <p>Hạng hiện tại: {doneInfo.rank ?? "–"} / {doneInfo.count}</p>
+              </>
+            ) : null}
+          </div>
+          <p className="muted" style={{ textAlign: "center" }}>Hạng có thể thay đổi khi các bạn khác làm xong. Giữ trang này mở; khi giáo viên kết thúc, kết quả cuối sẽ hiện ra.</p>
+        </>
+      )}
+
+      {phase === "final" && (
+        <>
+          <h1 style={{ textAlign: "center" }}>Kết thúc!</h1>
+          {podium.length ? <Podium rows={podium} /> : null}
+          <div className="card" style={{ textAlign: "center" }}>
+            <div className="muted">Điểm của bạn</div>
+            <div className="bignum">{score}</div>
+            {finalRank ? <p style={{ fontSize: 20, fontWeight: 700 }}>Hạng {finalRank}{podium.length ? "" : ""}</p> : null}
+          </div>
+          <div style={{ textAlign: "center" }}><a className="btn primary" href="/">Chơi tiếp</a></div>
+        </>
+      )}
+    </main>
+  );
+}

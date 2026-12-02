@@ -1,0 +1,124 @@
+import { useMemo, useState } from "react";
+
+export interface DashRow {
+  id: string;
+  nick: string;
+  connected: boolean;
+  q: number; // câu đang làm (bắt đầu từ 0, -1 = chưa được giao)
+  completed: number; // số câu đã xong
+  answered: number; // số câu đã trả lời
+  correct: number;
+  score: number;
+  streak: number;
+  stage: "waiting" | "answering" | "review" | "done";
+}
+export interface Dash {
+  total: number;
+  rows: DashRow[];
+  perQ: { answered: number; correct: number }[];
+  finished: number;
+  count: number;
+  connected: number;
+}
+
+type SortKey = "score" | "progress" | "name";
+
+const stageText = (r: DashRow, total: number) =>
+  r.stage === "done" ? "Hoàn thành" : r.stage === "waiting" ? "Chưa bắt đầu" : r.stage === "review" ? `Xem kết quả câu ${r.q + 1}/${total}` : `Đang làm câu ${r.q + 1}/${total}`;
+
+/** Bảng theo dõi quá trình làm bài của cả lớp (chế độ học sinh tự làm). Cập nhật khoảng mỗi giây một lần. */
+export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; onKick: (r: DashRow) => void }) {
+  const { d } = props;
+  const [sort, setSort] = useState<SortKey>("score");
+
+  const rows = useMemo(() => {
+    const r = [...d.rows];
+    if (sort === "progress") r.sort((a, b) => b.completed - a.completed || b.score - a.score);
+    else if (sort === "name") r.sort((a, b) => a.nick.localeCompare(b.nick));
+    return r; // mặc định: đã xếp theo điểm
+  }, [d.rows, sort]);
+
+  const totals = useMemo(() => {
+    const ans = d.rows.reduce((a, r) => a + r.answered, 0);
+    const ok = d.rows.reduce((a, r) => a + r.correct, 0);
+    const avg = d.rows.length ? Math.round(d.rows.reduce((a, r) => a + r.score, 0) / d.rows.length) : 0;
+    const working = d.rows.filter((r) => r.stage === "answering" || r.stage === "review").length;
+    return { pctCorrect: ans ? Math.round((100 * ok) / ans) : null, avg, working };
+  }, [d.rows]);
+
+  // Câu cả lớp hay sai: chỉ xét câu đã có ít nhất 3 người làm
+  const hardest = useMemo(() => {
+    let best = -1;
+    let pct = 101;
+    d.perQ.forEach((q, i) => {
+      if (q.answered < 3) return;
+      const p = (100 * q.correct) / q.answered;
+      if (p < pct) { pct = p; best = i; }
+    });
+    return best >= 0 ? { i: best, pct: Math.round(pct) } : null;
+  }, [d.perQ]);
+
+  return (
+    <>
+      <div className="dash-stats" aria-live="polite">
+        <div className="card"><div className="bignum">{d.finished}/{d.count}</div><div className="muted">đã hoàn thành</div></div>
+        <div className="card"><div className="bignum">{totals.working}</div><div className="muted">đang làm</div></div>
+        <div className="card"><div className="bignum">{totals.pctCorrect === null ? "–" : `${totals.pctCorrect}%`}</div><div className="muted">tỉ lệ đúng chung</div></div>
+        <div className="card"><div className="bignum">{totals.avg}</div><div className="muted">điểm trung bình</div></div>
+      </div>
+      {d.count > 0 && d.finished === d.count ? <p className="ok-banner" role="status">✓ Tất cả đã làm xong. Bấm "Kết thúc buổi" để chốt kết quả và lưu báo cáo.</p> : null}
+      {d.connected < d.count ? <p className="muted">{d.count - d.connected} người đang mất kết nối (bài làm của họ được giữ, họ vào lại là làm tiếp).</p> : null}
+
+      <div className="card" style={{ overflowX: "auto" }}>
+        <div className="row spread" style={{ marginBottom: 8 }}>
+          <h3>Học sinh ({d.count})</h3>
+          <label className="row muted" style={{ gap: 6 }}>
+            Sắp xếp
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+              <option value="score">theo điểm</option>
+              <option value="progress">theo tiến độ</option>
+              <option value="name">theo tên</option>
+            </select>
+          </label>
+        </div>
+        <table className="table dash-table">
+          <thead>
+            <tr><th>Tên</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Trạng thái</th><th /></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className={r.connected ? "" : "off"}>
+                <td>{r.nick}{r.connected ? "" : " ⚠"}</td>
+                <td style={{ minWidth: 120 }}>
+                  <div className="pbar" aria-label={`${r.completed}/${d.total} câu`}><i style={{ width: `${d.total ? (100 * r.completed) / d.total : 0}%` }} /></div>
+                  <span className="muted">{r.completed}/{d.total}</span>
+                </td>
+                <td>{r.correct}/{r.answered}</td>
+                <td>{r.score}</td>
+                <td className="muted">{r.connected || r.stage === "done" ? stageText(r, d.total) : `${stageText(r, d.total)} (mất kết nối)`}</td>
+                <td><button className="x" aria-label={`Loại ${r.nick}`} title={`Loại ${r.nick}`} disabled={!props.online} onClick={() => props.onKick(r)}>×</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card" style={{ display: "grid", gap: 8 }}>
+        <h3>Theo từng câu</h3>
+        {hardest ? <p>Câu cả lớp hay sai nhất hiện giờ: <strong>câu {hardest.i + 1}</strong> (chỉ {hardest.pct}% đúng).</p> : null}
+        <ol className="qreport">
+          {d.perQ.map((q, i) => {
+            const pct = q.answered ? Math.round((100 * q.correct) / q.answered) : 0;
+            return (
+              <li key={i}>
+                <span className="clip">{props.prompts[i] ?? `Câu ${i + 1}`}</span>
+                <div className="pbar" aria-label={`${pct}% đúng`}><i className={q.answered >= 3 && pct < 50 ? "bad" : ""} style={{ width: `${pct}%` }} /></div>
+                <div className="muted">{q.answered ? `${pct}% đúng (${q.correct}/${q.answered} người đã làm)` : "chưa ai làm"}</div>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </>
+  );
+}
