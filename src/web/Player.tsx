@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { openSocket, type Msg } from "./lib";
-import { ANSWER_STYLES, Options, Podium, stampQuestion, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
+import { Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
 
 type Phase = "join" | "resume" | "wait" | "question" | "answered" | "reveal" | "done" | "final" | "out";
 /** Trạng thái gửi đáp án: đang gửi (chưa có xác nhận từ server) / đã gửi / quá giờ nên không được tính. */
@@ -68,6 +68,10 @@ export function Player({ pin }: { pin: string }) {
   const [advancing, setAdvancing] = useState(false); // đã bấm "Câu tiếp", đang chờ server giao câu mới
   const [doneInfo, setDoneInfo] = useState<DoneInfo | null>(null);
   const [finalRank, setFinalRank] = useState<number | null>(null);
+  const [track, setTrack] = useState(false); // giáo viên bật theo dõi việc rời màn hình làm bài
+  const [awayNote, setAwayNote] = useState(false); // vừa quay lại sau khi rời màn hình: nhắc học sinh
+  const awayAt = useRef<number | null>(null); // lúc bắt đầu rời màn hình (đang làm câu hỏi)
+  const awayQueue = useRef<number[]>([]); // các lần rời chưa gửi được (mất mạng)
   const sock = useRef<ReturnType<typeof openSocket> | null>(null);
   const pending = useRef<Pending | null>(null); // đáp án đã bấm nhưng server chưa xác nhận: gửi lại đến khi được
   const pendingJoin = useRef<{ nickname: string; token: string } | null>(null); // yêu cầu vào phòng chưa được trả lời
@@ -80,6 +84,11 @@ export function Player({ pin }: { pin: string }) {
   const inQuestion = phase === "question" || phase === "answered";
   const cd = useCountdown(inQuestion ? q : null);
   const timeUp = inQuestion && cd.secs === 0; // đồng hồ trên máy này đã về 0: khóa nút (server vẫn nhận đáp án đến muộn do mạng yếu, trong giới hạn bù)
+
+  /** Gửi các lần rời màn hình chưa báo được (khi đã nối lại). */
+  const flushAway = () => {
+    while (awayQueue.current.length) sock.current?.send({ type: "away", ms: awayQueue.current.shift() });
+  };
 
   const trySend = () => {
     const pa = pending.current;
@@ -111,11 +120,14 @@ export function Player({ pin }: { pin: string }) {
       onMsg: (m: Msg) => {
         switch (m.type) {
           case "joined":
+            setTrack(!!m.track);
             markJoined(m.nickname);
             setPhase("wait");
             break;
           case "rejoined": {
             markJoined(m.nickname);
+            setTrack(!!m.track);
+            flushAway();
             setScore(m.score);
             setCount(m.count);
             setAdvancing(false);
@@ -244,6 +256,37 @@ export function Player({ pin }: { pin: string }) {
     sock.current?.send({ type: "next", pos: q.pos });
   };
 
+  // Theo dõi việc rời màn hình khi đang làm câu hỏi (chuyển tab, mở ứng dụng khác, bấm sang cửa sổ khác).
+  // Chỉ là tín hiệu để giáo viên tham khảo; học sinh được báo trước và được nhắc lại khi quay về.
+  useEffect(() => {
+    if (!track) return;
+    const leave = () => { if (phaseRef.current === "question" && awayAt.current === null) awayAt.current = Date.now(); };
+    const back = () => {
+      if (awayAt.current === null || document.visibilityState !== "visible") return;
+      const ms = Date.now() - awayAt.current;
+      awayAt.current = null;
+      if (ms < 1500) return; // chớp mắt (kéo thanh thông báo...) không tính
+      setAwayNote(true);
+      awayQueue.current.push(ms);
+      flushAway();
+    };
+    const onVis = () => (document.visibilityState === "hidden" ? leave() : back());
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", back);
+    };
+  }, [track]);
+
+  useEffect(() => {
+    if (!awayNote) return;
+    const t = setTimeout(() => setAwayNote(false), 8000);
+    return () => clearTimeout(t);
+  }, [awayNote]);
+
   // Giữ màn hình điện thoại không tắt khi đang chơi (nếu trình duyệt hỗ trợ)
   useEffect(() => {
     if (phase === "join" || phase === "resume" || phase === "out") return;
@@ -351,6 +394,8 @@ export function Player({ pin }: { pin: string }) {
             <span className="muted">Câu {q.pos + 1}/{q.total}</span>
             <Timer q={q} />
           </div>
+          {track && awayNote ? <p className="warn" role="alert">Bạn vừa rời khỏi màn hình làm bài. Việc này đã được ghi lại và giáo viên sẽ thấy.</p> : null}
+          <div className="nocopy" onContextMenu={(e) => e.preventDefault()} onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
           <h2 className="prompt" style={{ fontSize: 24 }}>{q.prompt}</h2>
 
           {q.qtype === "multi" ? (
@@ -367,6 +412,8 @@ export function Player({ pin }: { pin: string }) {
           ) : (
             <Options options={q.options} selected={picked} disabled={phase === "answered" || timeUp} onPick={(id) => { setPicked([id]); submit([id]); }} />
           )}
+          </div>
+          {track && phase === "question" ? <p className="muted small" style={{ textAlign: "center" }}>Hãy ở lại màn hình này khi làm bài: việc rời đi sẽ được ghi lại cho giáo viên.</p> : null}
 
           {phase === "answered" && sendState === "sending" && (
             <p className={connected ? "muted" : "warn"} role="status">
@@ -404,10 +451,11 @@ export function Player({ pin }: { pin: string }) {
             <div className="card correctcard">
               <div className="muted">Đáp án đúng</div>
               {q.options
-                .filter((o) => rev.correct.includes(o.id))
-                .map((o) => (
+                .map((o, i) => ({ o, i }))
+                .filter(({ o }) => rev.correct.includes(o.id))
+                .map(({ o, i }) => (
                   <div className="ok" key={o.id}>
-                    <span className="shape" style={{ background: ANSWER_STYLES[o.id]?.color ?? "var(--primary)" }} aria-hidden>{o.id.toUpperCase()}</span>
+                    <span className="shape" style={{ background: styleAt(i).color }} aria-hidden>{styleAt(i).shape}</span>
                     <span>{o.text}</span>
                   </div>
                 ))}

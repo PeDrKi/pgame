@@ -1,0 +1,4 @@
+# Sao chép file này thành .dev.vars để chạy thử trên máy (npm run dev). KHÔNG đưa mã thật vào đây.
+# Mã thật trên web đặt bằng: npx wrangler secret put HOST_SECRET   và   npx wrangler secret put HOST_SECRET_2
+HOST_SECRET=doi-ma-nay
+HOST_SECRET_2=doi-ma-nay-2

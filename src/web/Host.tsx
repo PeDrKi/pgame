@@ -150,7 +150,7 @@ export function Host() {
 type Tab = "create" | "library" | "reports";
 const TABS: readonly (readonly [Tab, string, IconName])[] = [["create", "Tạo phòng", "play"], ["library", "Kho bộ đề", "book"], ["reports", "Báo cáo", "chart"]];
 
-interface RosterPlayer { id: string; nick: string; connected: boolean; answered: boolean }
+interface RosterPlayer { id: string; nick: string; connected: boolean; answered: boolean; away?: number; fast?: number }
 
 /** Danh sách người chơi của host, có nút loại. Ở phòng chờ hiện dạng thẻ tên; khi đang chơi hiện thêm trạng thái đã trả lời. */
 function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick: (p: RosterPlayer) => void }) {
@@ -163,6 +163,8 @@ function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick:
             {props.showAnswered ? (p.answered ? "✓ " : "… ") : ""}
             {p.nick}
             {p.connected ? "" : " (mất kết nối)"}
+            {p.away ? <span className="flag" title={`Đã rời màn hình làm bài ${p.away} lần`}>⚠ rời {p.away}</span> : null}
+            {p.fast && p.fast >= 3 ? <span className="flag" title={`${p.fast} câu đúng trong dưới 1 giây`}>⚡ {p.fast}</span> : null}
           </span>
           <button className="x" aria-label={`Loại ${p.nick}`} title={`Loại ${p.nick}`} onClick={() => props.onKick(p)}>×</button>
         </li>
@@ -187,6 +189,9 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const failsRef = useRef(0);
   const [online, setOnline] = useState(false);
   const [mode, setMode] = useState<"live" | "self">("live");
+  const [shuffleO, setShuffleO] = useState(false);
+  const [shuffleQ, setShuffleQ] = useState(false);
+  const [track, setTrack] = useState(false);
   const [dash, setDash] = useState<Dash | null>(null);
   const [prompts, setPrompts] = useState<string[]>([]);
 
@@ -208,6 +213,9 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             setCount(m.count);
             setLocked(m.locked);
             setMode(m.mode === "self" ? "self" : "live");
+            setShuffleO(!!m.shuffleO);
+            setShuffleQ(!!m.shuffleQ);
+            setTrack(!!m.track);
             if (Array.isArray(m.prompts)) setPrompts(m.prompts);
             if (m.status === "lobby") setStage("lobby");
             else if (m.status === "running") setStage("running");
@@ -288,6 +296,11 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
               <button className="btn primary" disabled={count === 0 || !online} onClick={() => send("start")}>{mode === "self" ? "Bắt đầu làm bài" : "Bắt đầu"}</button>
             </div>
           </div>
+          {shuffleQ || shuffleO || track ? (
+            <p className="muted small">
+              Chống gian lận đang bật: {[shuffleQ ? (mode === "self" ? "mỗi học sinh một thứ tự câu hỏi" : "đảo thứ tự câu hỏi") : "", shuffleO ? "đảo thứ tự đáp án riêng từng học sinh" : "", track ? "ghi lại việc rời màn hình" : ""].filter(Boolean).join(", ")}.
+            </p>
+          ) : null}
           <div className="card">
             <h3 style={{ marginBottom: 8 }}>Người chơi</h3>
             <Roster players={roster} showAnswered={false} onKick={kick} />
@@ -303,6 +316,11 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             </button>
             <span className="muted">Học sinh vào muộn vẫn làm được từ câu 1 nếu phòng đang mở.</span>
           </div>
+          {shuffleQ || shuffleO || track ? (
+            <p className="muted small">
+              Chống gian lận đang bật: {[shuffleQ ? "mỗi học sinh một thứ tự câu hỏi" : "", shuffleO ? "đảo thứ tự đáp án" : "", track ? "ghi lại việc rời màn hình (cột ⚠)" : ""].filter(Boolean).join(", ")}.
+            </p>
+          ) : null}
           {dash ? <Dashboard d={dash} prompts={prompts} online={online} onKick={kickRow} /> : <p className="muted">Đang tải bảng theo dõi…</p>}
         </>
       )}
@@ -315,6 +333,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           </div>
           <h2 className="prompt">{q.prompt}</h2>
           {q.qtype === "multi" ? <p className="muted">Câu có nhiều đáp án đúng: học sinh chọn tất cả rồi bấm Gửi.</p> : null}
+          {shuffleO ? <p className="muted small">Mỗi học sinh thấy thứ tự đáp án khác nhau: hãy đọc nội dung đáp án, đừng đọc theo chữ cái A/B/C/D.</p> : null}
           <Options options={q.options} />
           <div className="card" aria-live="polite">
             <div className="row spread">
@@ -344,6 +363,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           </div>
           <h2 className="prompt">{q.prompt}</h2>
           <Options options={q.options} reveal={{ correct: rev.correct, stats: rev.stats }} />
+          {shuffleO ? <p className="muted small">Chữ cái ở đây là thứ tự trong đề gốc; học sinh thấy thứ tự khác nhau, hãy nói theo nội dung đáp án.</p> : null}
           {rev.explanation ? <div className="card">{rev.explanation}</div> : null}
           <h3>Top 5</h3>
           <Leaderboard rows={rev.top5 ?? []} />

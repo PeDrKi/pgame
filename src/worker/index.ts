@@ -148,8 +148,8 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
     if (method === "GET") {
       const ses = await db.prepare("SELECT * FROM sessions WHERE id = ? AND owner_id = ?").bind(sm[1], OWNER).first<Record<string, unknown>>();
       if (!ses) return json({ error: "not_found" }, 404);
-      const { results } = await db.prepare("SELECT nickname, score, rank, best_streak, correct_count, answers, time_ms FROM players WHERE session_id = ? ORDER BY rank").bind(sm[1]).all<{
-        nickname: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number;
+      const { results } = await db.prepare("SELECT nickname, score, rank, best_streak, correct_count, answers, time_ms, flags FROM players WHERE session_id = ? ORDER BY rank").bind(sm[1]).all<{
+        nickname: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number; flags: string;
       }>();
       return json(buildReport(ses, results));
     }
@@ -157,14 +157,23 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
   return null;
 }
 
+/** Tín hiệu chống gian lận lưu trong cột flags: away = [số lần rời màn hình, tổng giây, các câu (từ 0)], fast = số câu đúng quá nhanh. */
+function parseFlags(raw: string | undefined): { awayCount: number; awaySec: number; awayQs: number[]; fastCount: number } {
+  let f: { away?: [number, number, number[]]; fast?: number } = {};
+  try { f = JSON.parse(raw || "{}"); } catch { /* bỏ qua */ }
+  return { awayCount: f.away?.[0] ?? 0, awaySec: f.away?.[1] ?? 0, awayQs: (f.away?.[2] ?? []).map((i) => i + 1), fastCount: f.fast ?? 0 };
+}
+
 interface StoredAnswer { r: string[]; c: number; ms: number; p: number }
 interface StoredQuestion { prompt: string; options: { id: string; text: string }[]; correct: string[]; timeLimitSec: number | null; points: number }
 
 /** Tổng hợp báo cáo: xếp hạng cả lớp + thống kê từng câu (tỉ lệ đúng, thời gian trung bình, mỗi phương án được chọn bao nhiêu lần). */
-export function buildReport(ses: Record<string, unknown>, rows: { nickname: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number }[]) {
+export function buildReport(ses: Record<string, unknown>, rows: { nickname: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number; flags?: string }[]) {
   const quiz = JSON.parse(String(ses.quiz_snapshot)) as StoredQuestion[];
   const played = Number(ses.played_count);
   const players = rows.map((p) => ({ ...p, answers: JSON.parse(p.answers) as (StoredAnswer | null)[] }));
+  let settings: Record<string, unknown> = {};
+  try { settings = JSON.parse(String(ses.settings ?? "{}")); } catch { /* bỏ qua */ }
   const questions = quiz.slice(0, played).map((q, i) => {
     const given = players.map((p) => p.answers[i]).filter((a): a is StoredAnswer => !!a);
     const optionCounts: Record<string, number> = {};
@@ -187,10 +196,12 @@ export function buildReport(ses: Record<string, unknown>, rows: { nickname: stri
     session: {
       id: ses.id, title: ses.title, pin: ses.pin, startedAt: ses.started_at, finishedAt: ses.finished_at,
       playedCount: played, questionCount: ses.question_count, playerCount: players.length,
+      mode: settings.mode ?? "live", shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway,
     },
     players: players.map((p) => ({
       rank: p.rank, nickname: p.nickname, score: p.score, timeSec: Math.round(p.time_ms / 100) / 10, correctCount: p.correct_count, bestStreak: p.best_streak,
       unanswered: p.answers.filter((a) => !a).length,
+      ...parseFlags(p.flags),
       answers: p.answers,
     })),
     questions,

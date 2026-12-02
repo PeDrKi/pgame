@@ -79,3 +79,6 @@ export function judge(response: string[], correct: string[]): boolean {
   const b = [...new Set(correct)].sort();
   return a.length === b.length && a.every((v, idx) => v === b[idx]);
 }
+
+/** Trả lời đúng nhanh hơn mốc này (mili giây) bị đếm là "quá nhanh": chỉ là tín hiệu tham khảo, không trừ điểm. */
+export const FAST_ANSWER_MS = 1000;

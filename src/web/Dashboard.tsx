@@ -10,6 +10,9 @@ export interface DashRow {
   correct: number;
   score: number;
   streak: number;
+  away: number; // số lần rời màn hình làm bài
+  awaySec: number;
+  fast: number; // số câu đúng trong dưới 1 giây
   stage: "waiting" | "answering" | "review" | "done";
 }
 export interface Dash {
@@ -83,7 +86,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
         </div>
         <table className="table dash-table">
           <thead>
-            <tr><th>Tên</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Trạng thái</th><th /></tr>
+            <tr><th>Tên</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Trạng thái</th><th title="Tín hiệu tham khảo: rời màn hình làm bài, trả lời đúng quá nhanh">Cảnh báo</th><th /></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -96,6 +99,10 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
                 <td>{r.correct}/{r.answered}</td>
                 <td>{r.score}</td>
                 <td className="muted">{r.connected || r.stage === "done" ? stageText(r, d.total) : `${stageText(r, d.total)} (mất kết nối)`}</td>
+                <td>
+                  {r.away ? <span className="flag" title={`Rời màn hình làm bài ${r.away} lần, tổng ${r.awaySec} giây`}>⚠ rời {r.away}</span> : null}
+                  {r.fast >= 3 ? <span className="flag" title={`${r.fast} câu đúng trong dưới 1 giây`}>⚡ {r.fast}</span> : null}
+                </td>
                 <td><button className="x" aria-label={`Loại ${r.nick}`} title={`Loại ${r.nick}`} disabled={!props.online} onClick={() => props.onKick(r)}>×</button></td>
               </tr>
             ))}

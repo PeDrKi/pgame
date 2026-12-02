@@ -4,9 +4,10 @@ import { CategoryBar, catLabel, categoriesOf, groupRows, type CatFilter } from "
 import { Icon } from "./icons";
 import { fetchQuiz, fmtDate, useQuizList, type QuizRow } from "./Library";
 import { importQuiz } from "./quizImport";
+import { keepOptionOrder } from "../shared/shuffle";
 
-export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self" }
-export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live" });
+export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean }
+export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true });
 
 interface Props {
   hostKey: string;
@@ -25,6 +26,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
   const [busy, setBusy] = useState(false);
   const report = useMemo(() => importQuiz(draft.text), [draft.text]);
   const ready = report.questions.length > 0 && report.errors.length === 0;
+  const fixedCount = report.questions.filter(keepOptionOrder).length; // câu giữ nguyên thứ tự đáp án (Đúng/Sai, "Tất cả các ý trên"...)
   const unsaved = draft.quizId === null && draft.text.trim() !== "";
   const hasCats = categoriesOf(rows ?? []).length > 0;
   const visible = (rows ?? []).filter((r) => cat === null || r.category === cat);
@@ -62,7 +64,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { authorization: `Bearer ${hostKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode } }),
+        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track } }),
         signal: ctl.signal,
       });
       if (res.status === 401) { notifyUnauthorized(); return; }
@@ -138,7 +140,25 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       </section>
 
       <section className="panel">
-        <div className="panel-head"><h2><span className="stepnum">3</span> Tên buổi chơi</h2></div>
+        <div className="panel-head"><h2><span className="stepnum">3</span> Chống gian lận</h2></div>
+        <div className="checks">
+          <label className="check">
+            <input type="checkbox" checked={draft.shuffleQ} onChange={(e) => setDraft({ ...draft, shuffleQ: e.target.checked })} />
+            <span><strong>Đảo thứ tự câu hỏi</strong><span className="muted">{draft.mode === "self" ? "Mỗi học sinh làm các câu theo một thứ tự riêng, nên bạn bên cạnh không có cùng câu để hỏi hay chép." : "Cả lớp cùng thấy một thứ tự mới, khác thứ tự trong đề (mỗi buổi một thứ tự khác)."}</span></span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={draft.shuffleO} onChange={(e) => setDraft({ ...draft, shuffleO: e.target.checked })} />
+            <span><strong>Đảo thứ tự đáp án</strong><span className="muted">Mỗi học sinh thấy A/B/C/D xếp khác nhau, nên đọc nhỏ "đáp án B" cho bạn cũng vô ích.{ready && draft.shuffleO && fixedCount > 0 ? ` ${fixedCount} câu có đáp án kiểu "Tất cả các ý trên" hoặc Đúng/Sai được giữ nguyên thứ tự.` : ""}</span></span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={draft.track} onChange={(e) => setDraft({ ...draft, track: e.target.checked })} />
+            <span><strong>Ghi lại việc rời màn hình</strong><span className="muted">Học sinh được báo trước. Số lần chuyển tab hoặc mở ứng dụng khác khi đang làm câu hỏi hiện trên bảng của bạn và trong báo cáo (chỉ để tham khảo, không trừ điểm).</span></span>
+          </label>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head"><h2><span className="stepnum">4</span> Tên buổi chơi</h2></div>
         <label className="field">
           <span className="label">Hiện trong báo cáo</span>
           <input type="text" maxLength={120} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Ví dụ: Toán 5 – Ôn tập chương 3" />

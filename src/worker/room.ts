@@ -6,7 +6,9 @@ import {
   GRACE_MS,
   MAX_COMPENSATION_MS,
   creditedElapsed,
+  FAST_ANSWER_MS,
 } from "../shared/scoring";
+import { optionsFor, permutation, shuffled } from "../shared/shuffle";
 import { ownerOf } from "./teachers";
 import { validateQuiz, type QuizQuestion } from "../shared/quiz";
 import type { Env } from "./index";
@@ -28,6 +30,11 @@ interface PlayerState {
   pStart?: number; // lúc SERVER giao câu pq cho người này
   closed?: number; // câu đã chốt (hết giờ hoặc đáp án đến quá muộn), không nhận đáp án nữa
   done?: boolean; // đã làm xong cả đề
+  // Tín hiệu chống gian lận (chỉ để tham khảo, không trừ điểm)
+  awayN?: number; // số lần rời màn hình làm bài (do máy học sinh báo)
+  awayMs?: number; // tổng thời gian rời màn hình
+  awayQs?: number[]; // các câu (số thứ tự trong đề) mà học sinh đã rời màn hình
+  fast?: number; // số câu trả lời đúng nhanh hơn FAST_ANSWER_MS (do SERVER đo)
 }
 
 interface AnswerRec {
@@ -64,6 +71,10 @@ interface RoomState {
   endsAt: number | null; // null khi câu không giới hạn thời gian
   timeBonus: boolean;
   streakBonus: boolean;
+  shuffleQ?: boolean; // đảo thứ tự câu hỏi (cả lớp cùng làm: một thứ tự chung cho cả phòng; tự làm: mỗi học sinh một thứ tự)
+  shuffleO?: boolean; // đảo thứ tự đáp án riêng cho từng học sinh
+  track?: boolean; // ghi lại việc rời màn hình làm bài
+  seed?: string; // hạt giống để đảo (cố định theo phòng nên học sinh nối lại vẫn thấy đúng thứ tự cũ)
   players: Record<string, PlayerState>;
 }
 
@@ -101,7 +112,8 @@ export class Room extends DurableObject<Env> {
   private answers = new Map<string, AnswerRec>(); // đáp án của câu hiện tại, theo playerId
   private rate = new WeakMap<WebSocket, { sec: number; n: number }>();
   private lobbyDirty = false;
-  private selfAns = new Map<string, (AnswerRec | null)[]>(); // chế độ tự làm: đáp án của từng người, theo số câu
+  private selfAns = new Map<string, (AnswerRec | null)[]>(); // chế độ tự làm: đáp án của từng người, theo số thứ tự câu TRONG ĐỀ (không phải thứ tự người đó làm)
+  private ord = new Map<string, number[]>(); // chế độ tự làm + đảo câu: thứ tự câu của từng người (tính lại từ hạt giống nên không cần lưu)
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -131,15 +143,25 @@ export class Room extends DurableObject<Env> {
 
     if (url.pathname === "/init" && req.method === "POST") {
       if (this.s && this.s.status !== "finished") return new Response("pin in use", { status: 409 });
-      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string }; meta?: RoomMeta };
-      const quiz = validateQuiz(body.quiz);
+      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean }; meta?: RoomMeta };
+      let quiz = validateQuiz(body.quiz);
       if (!quiz) return new Response("invalid quiz", { status: 400 });
+      const mode = body.settings?.mode === "self" ? "self" : "live";
+      const seed = crypto.randomUUID();
+      const shuffleQ = body.settings?.shuffleQuestions === true;
+      // Cả lớp cùng làm: đảo một lần cho cả phòng (mọi người, kể cả giáo viên, cùng thấy một thứ tự). Tự làm: đảo riêng từng học sinh khi giao câu.
+      if (shuffleQ && mode === "live") quiz = shuffled(quiz, `${seed}|quiz`);
       await this.ctx.storage.deleteAll();
       this.answers.clear();
       this.selfAns.clear();
+      this.ord.clear();
       this.s = {
         meta: body.meta,
-        mode: body.settings?.mode === "self" ? "self" : "live",
+        mode,
+        shuffleQ,
+        shuffleO: body.settings?.shuffleOptions === true,
+        track: body.settings?.trackAway === true,
+        seed,
         status: "lobby",
         locked: false,
         quiz,
@@ -259,7 +281,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -344,6 +366,7 @@ export class Room extends DurableObject<Env> {
     const s = this.s!;
     const p = s.players[playerId];
     if (!p || p.kicked) return void ws.close(4000, "kicked");
+    if (msg.type === "away") return this.onAway(p, msg);
     if (s.mode === "self") return this.onSelfPlayer(ws, p, msg);
     if (msg.type !== "answer") return; // mọi tin khác từ học sinh bị bỏ qua
 
@@ -381,6 +404,7 @@ export class Room extends DurableObject<Env> {
       correct: isCorrect,
     };
     this.answers.set(playerId, rec);
+    if (isCorrect && elapsedMs < FAST_ANSWER_MS) p.fast = (p.fast ?? 0) + 1;
     p.score += res.points;
     p.timeMs = (p.timeMs ?? 0) + elapsedMs;
     p.streak = res.streakAfter;
@@ -414,7 +438,7 @@ export class Room extends DurableObject<Env> {
     // Câu không giới hạn thời gian: không đặt báo thức; kết thúc khi mọi người đã trả lời hoặc host bấm "Kết thúc câu"
     if (s.endsAt === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(s.endsAt + GRACE_MS + MAX_COMPENSATION_MS); // chờ thêm để nhận đáp án đến muộn do mạng yếu
-    this.broadcast({ type: "question", ...this.publicQuestion() });
+    this.sendQuestionAll();
     this.sendRoster();
   }
 
@@ -524,7 +548,9 @@ export class Room extends DurableObject<Env> {
     const db = this.env.DB;
     const self = s.mode === "self";
     // Số câu đã chơi: cả lớp cùng làm = câu hiện tại; tự làm = câu xa nhất mà có người đã được giao
-    const played = self ? Math.max(-1, ...Object.values(s.players).map((p) => p.pq ?? -1)) + 1 : s.pos + 1;
+    // (tự làm + đảo câu: mỗi người làm một thứ tự khác nhau nên tính cả đề, câu chưa ai tới thì ghi là chưa trả lời)
+    const started = Math.max(-1, ...Object.values(s.players).map((p) => p.pq ?? -1)) + 1;
+    const played = self ? (s.shuffleQ ? (started > 0 ? s.quiz.length : 0) : started) : s.pos + 1;
     if (!db || !s.meta || played <= 0) { s.reportSaved = true; await this.save(); return true; } // không có D1 hoặc chưa chơi câu nào
     try {
       const perQ: (Map<string, AnswerRec> | null)[] = [];
@@ -541,22 +567,25 @@ export class Room extends DurableObject<Env> {
           .prepare(
             "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
-          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live" }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
+          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
       ];
-      // Nhiều người chơi trong một lệnh (giới hạn 100 tham số mỗi lệnh => 11 người/lệnh)
+      // Nhiều người chơi trong một lệnh
       const rows = ranked.map((p, i) => {
         const answers = Array.from({ length: played }, (_, i) => {
           const a = self ? this.selfAns.get(p.id)?.[i] : perQ[i]?.get(p.id);
           return a ? { r: a.response, c: a.correct ? 1 : 0, ms: a.elapsedMs, p: a.points } : null;
         });
         const correctCount = answers.filter((a) => a?.c).length;
-        return [p.id, m.sessionId, p.nick, p.score, i + 1, p.bestStreak, correctCount, JSON.stringify(answers), Math.round(p.timeMs ?? 0)];
+        const flags: Record<string, unknown> = {};
+        if (p.awayN) flags.away = [p.awayN, Math.round((p.awayMs ?? 0) / 1000), [...(p.awayQs ?? [])].sort((a, b) => a - b)]; // [số lần, tổng giây, các câu]
+        if (p.fast) flags.fast = p.fast;
+        return [p.id, m.sessionId, p.nick, p.score, i + 1, p.bestStreak, correctCount, JSON.stringify(answers), Math.round(p.timeMs ?? 0), JSON.stringify(flags)];
       });
-      for (let i = 0; i < rows.length; i += 11) {
-        const chunk = rows.slice(i, i + 11);
+      for (let i = 0; i < rows.length; i += 9) {
+        const chunk = rows.slice(i, i + 9); // 10 tham số mỗi người, giới hạn 100 tham số mỗi lệnh => 9 người/lệnh
         stmts.push(
           db
-            .prepare(`INSERT INTO players (id, session_id, nickname, score, rank, best_streak, correct_count, answers, time_ms) VALUES ${chunk.map(() => "(?,?,?,?,?,?,?,?,?)").join(",")}`)
+            .prepare(`INSERT INTO players (id, session_id, nickname, score, rank, best_streak, correct_count, answers, time_ms, flags) VALUES ${chunk.map(() => "(?,?,?,?,?,?,?,?,?,?)").join(",")}`)
             .bind(...chunk.flat()),
         );
       }
@@ -609,7 +638,7 @@ export class Room extends DurableObject<Env> {
     const online = new Set(this.connectedPlayerIds());
     const players = this.activePlayers()
       .sort((a, b) => a.nick.localeCompare(b.nick))
-      .map((p) => ({ id: p.id, nick: p.nick, connected: online.has(p.id), answered: this.answers.has(p.id) }));
+      .map((p) => ({ id: p.id, nick: p.nick, connected: online.has(p.id), answered: this.answers.has(p.id), away: p.awayN ?? 0, fast: p.fast ?? 0 }));
     const text = JSON.stringify({
       type: "roster",
       players,
@@ -664,7 +693,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Câu hỏi gửi xuống client: KHÔNG có đáp án đúng. */
-  private publicQuestion() {
+  private publicQuestion(p?: PlayerState) {
     const s = this.s!;
     const q = s.quiz[s.pos];
     return {
@@ -672,11 +701,41 @@ export class Room extends DurableObject<Env> {
       total: s.quiz.length,
       qtype: q.type,
       prompt: q.prompt,
-      options: q.options,
+      options: p ? this.optsFor(p, s.pos) : q.options, // giáo viên luôn thấy thứ tự gốc; mỗi học sinh có thể thấy thứ tự riêng
       timeLimitSec: q.timeLimitSec,
       endsAt: s.endsAt,
       serverNow: Date.now(),
     };
+  }
+
+  /** Đáp án của câu qi theo thứ tự riêng của học sinh p (id đáp án giữ nguyên, chỉ đổi vị trí). */
+  private optsFor(p: PlayerState, qi: number) {
+    const s = this.s!;
+    return optionsFor(s.quiz[qi], !!s.shuffleO, `${s.seed}|${p.id}|${qi}`);
+  }
+
+  /** Gửi câu hỏi hiện tại: giáo viên thấy thứ tự gốc, mỗi học sinh thấy thứ tự đáp án riêng (nếu bật đảo). */
+  private sendQuestionAll(): void {
+    const s = this.s!;
+    if (!s.shuffleO) return this.broadcast({ type: "question", ...this.publicQuestion() });
+    const host = JSON.stringify({ type: "question", ...this.publicQuestion() });
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role === "host") safeSend(ws, host);
+      else if (a.role === "player") {
+        const p = s.players[a.playerId];
+        if (p) safeSend(ws, JSON.stringify({ type: "question", ...this.publicQuestion(p) }));
+      }
+    }
+  }
+
+  /** Số thứ tự câu trong đề mà học sinh p làm ở bước step (tự làm + đảo câu: mỗi người một thứ tự). */
+  private qi(p: PlayerState, step: number): number {
+    const s = this.s!;
+    if (!s.shuffleQ || s.mode !== "self") return step;
+    let o = this.ord.get(p.id);
+    if (!o) this.ord.set(p.id, (o = permutation(s.quiz.length, `${s.seed}|${p.id}|q`)));
+    return o[step] ?? step;
   }
 
   private publicState() {
@@ -684,6 +743,9 @@ export class Room extends DurableObject<Env> {
     return {
       status: s.status,
       locked: s.locked,
+      track: !!s.track,
+      shuffleQ: !!s.shuffleQ,
+      shuffleO: !!s.shuffleO,
       pos: s.pos,
       total: s.quiz.length,
       count: this.activePlayers().length,
@@ -703,11 +765,38 @@ export class Room extends DurableObject<Env> {
       rank: ranked.findIndex((x) => x.id === p.id) + 1,
       answered: this.answers.has(p.id),
       // Gửi đủ để vào lại giữa chừng thấy đúng màn hình: câu hỏi, kết quả câu vừa xong, hoặc bục vinh danh
-      question: s.status === "question" || s.status === "reveal" ? this.publicQuestion() : null,
+      question: s.status === "question" || s.status === "reveal" ? this.publicQuestion(p) : null,
       reveal: d ? d.forPlayers : null,
       result: d ? d.resultFor(p) : null,
       podium: s.status === "finished" ? this.podium() : null,
     };
+  }
+
+  /** Học sinh báo vừa rời màn hình làm bài ms mili giây (chuyển tab, mở ứng dụng khác...). Chỉ ghi nhận, không trừ điểm. */
+  private async onAway(p: PlayerState, msg: Record<string, unknown>): Promise<void> {
+    const s = this.s!;
+    if (!s.track) return;
+    const ms = typeof msg.ms === "number" && Number.isFinite(msg.ms) ? Math.min(Math.max(0, Math.round(msg.ms)), 3_600_000) : 0;
+    if (ms < 1000) return;
+    let qi: number;
+    if (s.mode === "self") {
+      if (s.status !== "running" || p.done || (p.pq ?? -1) < 0) return;
+      qi = this.qi(p, p.pq!);
+    } else {
+      if (s.status !== "question" && s.status !== "reveal") return; // quay lại sau khi hết giờ vẫn được tính cho câu vừa rồi
+      qi = s.pos;
+    }
+    p.awayN = (p.awayN ?? 0) + 1;
+    p.awayMs = (p.awayMs ?? 0) + ms;
+    const qs = (p.awayQs ??= []);
+    if (!qs.includes(qi) && qs.length < 100) qs.push(qi);
+    if (s.mode === "self") {
+      await this.savePlayer(p);
+      this.markDashDirty();
+    } else {
+      await this.save();
+      this.sendRoster();
+    }
   }
 
   // =====================================================================
@@ -734,8 +823,8 @@ export class Room extends DurableObject<Env> {
   private settled(p: PlayerState): boolean {
     const i = p.pq ?? -1;
     if (i < 0 || p.done) return false;
-    if (this.ansOf(p.id)[i] || p.closed === i) return true;
-    const lim = this.limitMs(i);
+    if (this.ansOf(p.id)[this.qi(p, i)] || p.closed === i) return true;
+    const lim = this.limitMs(this.qi(p, i));
     if (lim !== null && Date.now() > (p.pStart ?? 0) + lim + GRACE_MS + MAX_COMPENSATION_MS) {
       this.closeQuestion(p, i); // bỏ qua: chuỗi đúng về 0, tính đủ thời gian giới hạn
       return true;
@@ -748,7 +837,7 @@ export class Room extends DurableObject<Env> {
     if (p.closed === i) return;
     p.closed = i;
     p.streak = 0;
-    const lim = this.limitMs(i);
+    const lim = this.limitMs(this.qi(p, i));
     if (lim !== null) p.timeMs = (p.timeMs ?? 0) + lim;
   }
 
@@ -760,15 +849,16 @@ export class Room extends DurableObject<Env> {
 
   private selfQuestion(p: PlayerState) {
     const s = this.s!;
-    const i = p.pq!;
-    const q = s.quiz[i];
-    const lim = this.limitMs(i);
+    const i = p.pq!; // bước thứ i của người này (hiện "Câu i+1/N")
+    const qi = this.qi(p, i); // câu thật trong đề
+    const q = s.quiz[qi];
+    const lim = this.limitMs(qi);
     return {
       pos: i,
       total: s.quiz.length,
       qtype: q.type,
       prompt: q.prompt,
-      options: q.options,
+      options: this.optsFor(p, qi),
       timeLimitSec: q.timeLimitSec,
       endsAt: lim === null ? null : (p.pStart ?? Date.now()) + lim,
       serverNow: Date.now(),
@@ -778,8 +868,9 @@ export class Room extends DurableObject<Env> {
 
   private selfFeedback(p: PlayerState, i: number) {
     const s = this.s!;
-    const q = s.quiz[i];
-    const rec = this.ansOf(p.id)[i] ?? null;
+    const qi = this.qi(p, i);
+    const q = s.quiz[qi];
+    const rec = this.ansOf(p.id)[qi] ?? null;
     const rank = this.ranking().findIndex((x) => x.id === p.id) + 1;
     return {
       reveal: { type: "reveal", pos: i, correct: q.correct, explanation: q.explanation ?? null, count: this.activePlayers().length, stats: {}, self: true },
@@ -867,7 +958,8 @@ export class Room extends DurableObject<Env> {
     if (msg.type === "answer") {
       if (p.done || i < 0 || msg.pos !== i) return;
       const a = this.ansOf(p.id);
-      if (a[i]) {
+      const qi = this.qi(p, i);
+      if (a[qi]) {
         // Báo nhận lại kèm kết quả: tin "ack"/kết quả trước có thể đã mất do mạng yếu
         send({ type: "ack", pos: i });
         const f = this.selfFeedback(p, i);
@@ -877,8 +969,8 @@ export class Room extends DurableObject<Env> {
       if (p.closed === i) return void send({ type: "late", pos: i });
       if (!Array.isArray(msg.response) || msg.response.length > 8) return;
       if (!msg.response.every((x) => typeof x === "string" && x.length <= 100)) return;
-      const q = s.quiz[i];
-      const limitMs = this.limitMs(i);
+      const q = s.quiz[qi];
+      const limitMs = this.limitMs(qi);
       const elapsedMs = creditedElapsed(now - (p.pStart ?? now), msg.clientMs);
       if (!isWithinDeadline(elapsedMs, limitMs)) {
         this.closeQuestion(p, i);
@@ -889,7 +981,8 @@ export class Room extends DurableObject<Env> {
       const isCorrect = judge(msg.response as string[], q.correct);
       const res = computeScore({ isCorrect, basePoints: q.points, timeLimitMs: limitMs, elapsedMs, streakBefore: p.streak, timeBonus: s.timeBonus, streakBonus: s.streakBonus });
       p.timeMs = (p.timeMs ?? 0) + elapsedMs;
-      a[i] = { response: msg.response as string[], elapsedMs, points: res.points, base: res.base, timeBonus: res.timeBonus, streakBonus: res.streakBonus, correct: isCorrect };
+      a[qi] = { response: msg.response as string[], elapsedMs, points: res.points, base: res.base, timeBonus: res.timeBonus, streakBonus: res.streakBonus, correct: isCorrect };
+      if (isCorrect && elapsedMs < FAST_ANSWER_MS) p.fast = (p.fast ?? 0) + 1;
       p.score += res.points;
       p.streak = res.streakAfter;
       p.bestStreak = Math.max(p.bestStreak, p.streak);
@@ -904,8 +997,8 @@ export class Room extends DurableObject<Env> {
 
     if (msg.type === "timeup") {
       if (p.done || i < 0 || msg.pos !== i) return;
-      if (!this.ansOf(p.id)[i] && p.closed !== i) {
-        const lim = this.limitMs(i);
+      if (!this.ansOf(p.id)[this.qi(p, i)] && p.closed !== i) {
+        const lim = this.limitMs(this.qi(p, i));
         // Chỉ chốt khi giờ của SERVER thật sự đã hết (cho lệch 0,3 giây)
         if (lim === null || now < (p.pStart ?? 0) + lim - 300) return;
         this.closeQuestion(p, i);
@@ -962,7 +1055,7 @@ export class Room extends DurableObject<Env> {
       });
       const i = p.pq ?? -1;
       const stage = p.done ? "done" : i < 0 ? "waiting" : this.settled(p) ? "review" : "answering";
-      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage };
+      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0 };
     });
     return { type: "dash", total, rows, perQ, finished: rows.filter((r) => r.stage === "done").length, count: rows.length, connected: rows.filter((r) => r.connected).length };
   }

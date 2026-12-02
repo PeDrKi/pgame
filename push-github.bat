@@ -26,9 +26,19 @@ git add -A
 set "MSG=%~1"
 if not defined MSG set "MSG=Cap nhat PGame"
 git diff --cached --quiet
-if errorlevel 1 git commit -m "%MSG%"
+if not errorlevel 1 goto :remote
+if exist COMMIT_MSG.txt goto :commitfile
+set "MSG=%~1"
+if not defined MSG set "MSG=Cap nhat PGame"
+git commit -m "%MSG%"
+if errorlevel 1 goto :fail
+goto :remote
+
+:commitfile
+git commit -F COMMIT_MSG.txt
 if errorlevel 1 goto :fail
 
+:remote
 git remote get-url origin >nul 2>nul
 if errorlevel 1 goto :askurl
 goto :push

@@ -1,0 +1,59 @@
+# Changelog
+
+Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
+
+## 2026-12-03
+
+### Thêm
+- **Đảo thứ tự câu hỏi**: chế độ tự làm, mỗi học sinh một thứ tự riêng (bạn bên cạnh không cùng câu); chế độ cả lớp, cả lớp thấy một thứ tự mới mỗi buổi. Thứ tự cố định theo từng học sinh nên nối lại mạng vẫn thấy đúng câu cũ.
+- **Đảo thứ tự đáp án** riêng từng học sinh (A/B/C/D xếp khác nhau). Giữ nguyên thứ tự với câu Đúng/Sai (2 đáp án) và câu có đáp án kiểu "Tất cả các ý trên", "A và B", "Cả hai"... để đề vẫn đúng nghĩa. Giáo viên luôn thấy thứ tự gốc.
+- **Ghi lại việc rời màn hình** (chuyển tab / mở ứng dụng khác khi đang làm câu hỏi): học sinh được báo trước, số lần và tổng thời gian hiện trên bảng theo dõi (cột Cảnh báo) và trong báo cáo, kèm câu bị rời.
+- **Câu đúng quá nhanh** (dưới 1 giây, do server đo): đếm và hiện cùng cảnh báo; báo cáo tô nổi người có từ 3 tín hiệu trở lên.
+- Chống sao chép trên màn hình câu hỏi: chặn chọn chữ, chuột phải, copy.
+- Mục "Chống gian lận" khi tạo phòng (3 ô chọn, mặc định bật); báo cáo ghi cấu hình đã dùng; CSV có thêm 3 cột.
+- Migration `0004_player_flags.sql` (cột `flags` trong bảng `players`). Khi `update.bat` hỏi về migration, chọn Y.
+- `scripts/shuffletest.mjs` kiểm thử đảo câu/đáp án và cảnh báo (cả hai chế độ).
+
+### Thay đổi
+- Chữ cái và màu A/B/C/D theo vị trí hiển thị; mã đáp án bên trong không đổi nên chấm điểm và báo cáo (theo thứ tự câu gốc) không bị ảnh hưởng.
+- Chế độ tự làm có đảo câu: báo cáo tính số câu đã chơi là cả đề nếu có người bắt đầu.
+
+### Lưu ý
+- Các tín hiệu rời màn hình / trả lời nhanh chỉ để tham khảo, không trừ điểm: thông báo điện thoại, mất mạng hay em giỏi trả lời nhanh cũng có thể gây ra. Không phát hiện được thiết bị thứ hai hoặc chụp màn hình.
+- Khi đã đảo đáp án, hãy đọc nội dung đáp án chứ không đọc chữ cái.
+
+## 2026-12-02
+
+### Thêm
+- Kho bộ đề chia theo danh mục (môn học): lọc theo danh mục, gom nhóm, chuyển đề sang danh mục khác, đổi tên / bỏ danh mục (cột `category`, migration `0003_quiz_category.sql`).
+- Kéo thả file đề (.xlsx / .csv) vào khung Soạn đề và vào Kho bộ đề; thả nhiều file thì lưu luôn các file hợp lệ, tên đề lấy từ tên file.
+- Đề mẫu 15 câu (Excel và CSV).
+- `update.bat`: tự cập nhật từ file zip (sao lưu vào `.backup`, ghi đè mã nguồn, `npm install`, kiểm tra kiểu, chọn chạy thử / đưa lên web).
+- `push-github.bat`: đưa code lên GitHub, tự dùng nội dung `COMMIT_MSG.txt` làm commit message nếu có.
+- `.gitattributes`, `.dev.vars.example`, `CHANGELOG.md`.
+
+### Thay đổi
+- Giao diện giáo viên làm lại: thanh công cụ 3 mục (Tạo phòng, Kho bộ đề gồm cả soạn đề, Báo cáo), đáy màn hình trên điện thoại; trang đăng nhập, phòng điều khiển và báo cáo đồng bộ phong cách.
+- Tab Tạo phòng chọn đề từ kho (có lọc theo danh mục) thay cho khung soạn đề.
+- Ô nhập đề dùng phông chữ thường để hiển thị tiếng Việt rõ hơn.
+
+## 2026-12-01
+
+### Thêm
+- Chế độ **học sinh tự làm bài**: mỗi em làm theo tốc độ riêng, giáo viên theo dõi tiến độ trên bảng điều khiển theo thời gian thực.
+- Đăng nhập giáo viên một lần, nhớ phiên 30 ngày, có nút đăng xuất.
+- Tối đa 2 tài khoản giáo viên (`HOST_SECRET`, `HOST_SECRET_2`), dữ liệu tách riêng từng người.
+- Cơ sở dữ liệu D1: kho bộ đề, lịch sử buổi chơi và báo cáo (có tải CSV).
+- Xếp hạng: điểm, rồi tổng thời gian làm bài ít hơn, rồi tên; báo cáo có cột thời gian (migration `0002_player_time.sql`).
+
+### Sửa
+- Nhận lại câu hỏi trùng không làm học sinh bị đặt lại màn hình; trả lời trùng được xác nhận lại.
+
+## 2026-11-30
+
+### Thêm
+- Bản đầu tiên: phòng chơi theo mã PIN (khoảng 70 học sinh), đáp án A/B/C/D (2–4 phương án), thời gian từ 10 giây hoặc không giới hạn, điểm cơ bản + thưởng thời gian + thưởng chuỗi đúng.
+- Học sinh chỉ thấy hạng của mình; giáo viên xem danh sách, loại người chơi, số đã trả lời.
+- Nhập đề hàng loạt từ file mẫu (.xlsx / .csv) hoặc dán từ bảng tính.
+- Chịu mạng yếu: tự nối lại, gửi lại câu trả lời cho đến khi được xác nhận, khôi phục trạng thái khi tải lại trang.
+- Chạy trên Cloudflare Workers + Durable Objects, giao diện tiếng Việt, thương hiệu PGame.

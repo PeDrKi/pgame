@@ -29,7 +29,8 @@ export const ANSWER_STYLES: Record<string, { color: string; shape: string }> = {
   d: { color: "var(--ans-d)", shape: "D" },
 };
 const FALLBACK = ["a", "b", "c", "d"];
-export const styleOf = (id: string, i: number) => ANSWER_STYLES[id] ?? ANSWER_STYLES[FALLBACK[i % 4]];
+/** Chữ cái và màu theo VỊ TRÍ hiển thị (đáp án có thể bị đảo thứ tự riêng cho từng học sinh nên không dùng id của đáp án). */
+export const styleAt = (i: number) => ANSWER_STYLES[FALLBACK[i % 4]];
 
 /** Giây còn lại. Chỉ để hiển thị: điểm do server tính bằng đồng hồ của server. */
 export function useCountdown(q: PublicQuestion | null) {
@@ -107,7 +108,7 @@ export function Options(props: {
   return (
     <div className={`options ${options.length > 2 ? "two" : ""}`}>
       {options.map((o, i) => {
-        const st = styleOf(o.id, i);
+        const st = styleAt(i);
         const isCorrect = reveal?.correct.includes(o.id);
         const cls = ["opt", selected.includes(o.id) ? "sel" : "", reveal && !isCorrect ? "dim" : ""].join(" ");
         return (
