@@ -1,4 +1,4 @@
-// Kiểm tra 2 tài khoản giáo viên: dữ liệu tách biệt, mã sai bị từ chối, chỉ chủ phòng mới điều khiển phòng.
+// Kiểm tra 2 tài khoản giảng viên: dữ liệu tách biệt, mã sai bị từ chối, chỉ chủ phòng mới điều khiển phòng.
 // Cần: `npm run dev` đang chạy, .dev.vars có HOST_SECRET và HOST_SECRET_2.
 import WebSocket from "ws";
 const HTTP = process.env.BASE ?? "http://localhost:8787";

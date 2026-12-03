@@ -1,5 +1,5 @@
-// Tối đa 2 tài khoản giáo viên, mỗi người một mã riêng (đặt bằng `wrangler secret put`).
-// Mã 1 (HOST_SECRET) giữ owner_id "teacher" để dữ liệu đã lưu trước đây vẫn thuộc về giáo viên 1.
+// Tối đa 2 tài khoản giảng viên, mỗi người một mã riêng (đặt bằng `wrangler secret put`).
+// Mã 1 (HOST_SECRET) giữ owner_id "teacher" để dữ liệu đã lưu trước đây vẫn thuộc về giảng viên 1.
 export interface TeacherEnv {
   HOST_SECRET?: string;
   HOST_SECRET_2?: string;
@@ -13,7 +13,7 @@ async function same(a: string, b: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(ha, hb);
 }
 
-/** Trả về id giáo viên ("teacher" hoặc "teacher2") nếu mã đúng, ngược lại null. */
+/** Trả về id giảng viên ("teacher" hoặc "teacher2") nếu mã đúng, ngược lại null. */
 export async function teacherOf(env: TeacherEnv, key: unknown): Promise<string | null> {
   if (typeof key !== "string" || key.length === 0 || key.length > 200) return null;
   const k1 = env.HOST_SECRET;
@@ -25,7 +25,7 @@ export async function teacherOf(env: TeacherEnv, key: unknown): Promise<string |
 }
 
 // ---------- Phiên đăng nhập ----------
-// Giáo viên nhập mã MỘT lần; máy chủ cấp "phiên" có chữ ký (HMAC), trình duyệt chỉ giữ phiên này chứ không giữ mã gốc.
+// Giảng viên nhập mã MỘT lần; máy chủ cấp "phiên" có chữ ký (HMAC), trình duyệt chỉ giữ phiên này chứ không giữ mã gốc.
 // Phiên hết hạn sau 30 ngày. Đổi HOST_SECRET (hoặc HOST_SECRET_2) thì mọi phiên cũ tự mất hiệu lực vì chìa ký lấy từ các mã này.
 export const SESSION_TTL_SEC = 30 * 24 * 3600;
 
@@ -44,7 +44,7 @@ export async function signSession(env: TeacherEnv, owner: string): Promise<strin
   return `v1.${payload}.${b64u(await crypto.subtle.sign("HMAC", await key, enc.encode(payload)))}`;
 }
 
-/** Nhận phiên đăng nhập (bắt đầu bằng "v1.") hoặc mã giáo viên gốc (dùng cho công cụ dòng lệnh); trả về id giáo viên hoặc null. */
+/** Nhận phiên đăng nhập (bắt đầu bằng "v1.") hoặc mã giảng viên gốc (dùng cho công cụ dòng lệnh); trả về id giảng viên hoặc null. */
 export async function ownerOf(env: TeacherEnv, cred: unknown): Promise<string | null> {
   if (typeof cred !== "string" || cred.length > 300) return null;
   if (!cred.startsWith("v1.")) return teacherOf(env, cred);

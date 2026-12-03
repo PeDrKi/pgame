@@ -123,7 +123,7 @@ export function checkQuestion(q: any): QuizQuestion {
   return { type, prompt, options: opts, correct, timeLimitSec, points, explanation: q.explanation ? String(q.explanation).trim() : undefined };
 }
 
-/** Đọc cả đề, gom MỌI lỗi (không dừng ở lỗi đầu tiên) để giáo viên sửa một lượt. */
+/** Đọc cả đề, gom MỌI lỗi (không dừng ở lỗi đầu tiên) để giảng viên sửa một lượt. */
 export function importQuiz(raw: string): ImportReport {
   const text = raw.replace(/^\uFEFF/, ""); // không cắt dòng trống ở đầu để số dòng báo lỗi khớp file gốc
   if (!text.trim()) return { questions: [], errors: [], total: 0 };
@@ -205,7 +205,7 @@ export function tableToText(rows: unknown[][]): string {
 export const SAMPLE_CSV = `type,prompt,a,b,c,d,correct,time,points,explanation
 single,Thủ đô của Việt Nam là gì?,Hà Nội,Huế,Đà Nẵng,Cần Thơ,a,15,100,Hà Nội là thủ đô từ năm 1010.
 single,Nước sôi ở 100°C ở áp suất khí quyển chuẩn.,Đúng,Sai,,,a,10,100,Câu chỉ có 2 phương án.
-single,Hành tinh nào gần Mặt Trời nhất?,Sao Kim,Sao Thủy,Trái Đất,,b,không giới hạn,100,Câu này không giới hạn thời gian nên giáo viên bấm Kết thúc câu.
+single,Hành tinh nào gần Mặt Trời nhất?,Sao Kim,Sao Thủy,Trái Đất,,b,không giới hạn,100,Câu này không giới hạn thời gian nên giảng viên bấm Kết thúc câu.
 multi,Những số nào là số nguyên tố?,2,4,7,9,a|c,20,100,2 và 7 chỉ chia hết cho 1 và chính nó.
 single,2 + 3 x 4 bằng bao nhiêu?,14,20,24,,a,20,150,Nhân trước cộng sau. Câu này có điểm cơ bản cao hơn.
 `;

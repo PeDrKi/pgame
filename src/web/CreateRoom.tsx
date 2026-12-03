@@ -128,13 +128,13 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
             <input type="radio" name="mode" checked={draft.mode === "live"} onChange={() => setDraft({ ...draft, mode: "live" })} />
             <span className="modecard-icon"><Icon name="live" size={26} /></span>
             <strong>Cả lớp cùng làm</strong>
-            <span className="muted">Giáo viên điều khiển từng câu, hiện kết quả và bảng xếp hạng sau mỗi câu.</span>
+            <span className="muted">Giảng viên điều khiển từng câu, hiện kết quả và bảng xếp hạng sau mỗi câu.</span>
           </label>
           <label className={draft.mode === "self" ? "modecard on" : "modecard"}>
             <input type="radio" name="mode" checked={draft.mode === "self"} onChange={() => setDraft({ ...draft, mode: "self" })} />
             <span className="modecard-icon"><Icon name="solo" size={26} /></span>
             <strong>Học sinh tự làm bài</strong>
-            <span className="muted">Mỗi em làm theo tốc độ riêng. Giáo viên theo dõi tiến độ trực tiếp trên bảng.</span>
+            <span className="muted">Mỗi em làm theo tốc độ riêng. Giảng viên theo dõi tiến độ trực tiếp trên bảng.</span>
           </label>
         </div>
         {draft.mode === "self" ? (

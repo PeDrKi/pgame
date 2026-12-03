@@ -6,8 +6,8 @@ export { Room };
 export interface Env {
   ROOM: DurableObjectNamespace;
   DB?: D1Database; // kho bộ đề + báo cáo; thiếu thì vẫn chơi được nhưng không lưu
-  HOST_SECRET?: string; // mã giáo viên 1 (TẠM THỜI; sẽ thay bằng đăng nhập Google)
-  HOST_SECRET_2?: string; // mã giáo viên 2 (tùy chọn). Tối đa 2 giáo viên
+  HOST_SECRET?: string; // mã giảng viên 1 (TẠM THỜI; sẽ thay bằng đăng nhập Google)
+  HOST_SECRET_2?: string; // mã giảng viên 2 (tùy chọn). Tối đa 2 giảng viên
 }
 
 function json(data: unknown, status = 200): Response {
@@ -35,7 +35,7 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
   const path = url.pathname;
   const method = req.method;
 
-  // Kiểm tra phiên còn hiệu lực (trang giáo viên gọi khi mở)
+  // Kiểm tra phiên còn hiệu lực (trang giảng viên gọi khi mở)
   if (path === "/api/me" && method === "GET") return json({ owner: OWNER });
 
   // Tạo phòng. Có thể kèm tên đề và id đề trong kho để báo cáo ghi đúng tên.
@@ -224,7 +224,7 @@ export default {
       return json({ token, owner: who });
     }
 
-    // ---------- API giáo viên (tạm: xác thực bằng HOST_SECRET; sau này là phiên đăng nhập Google) ----------
+    // ---------- API giảng viên (tạm: xác thực bằng HOST_SECRET; sau này là phiên đăng nhập Google) ----------
     if (url.pathname.startsWith("/api/") && !/^\/api\/rooms\/\d{6}\/status$/.test(url.pathname)) {
       const auth = req.headers.get("authorization") ?? "";
       const owner = auth.startsWith("Bearer ") ? await ownerOf(env, auth.slice(7)) : null;
@@ -233,7 +233,7 @@ export default {
       if (r) return r;
     }
 
-    // Phòng còn không? (trang giáo viên dùng khi không nối được: 404 = phòng đã hết hạn, lỗi mạng = chỉ là mạng yếu)
+    // Phòng còn không? (trang giảng viên dùng khi không nối được: 404 = phòng đã hết hạn, lỗi mạng = chỉ là mạng yếu)
     const st = url.pathname.match(/^\/api\/rooms\/(\d{6})\/status$/);
     if (st && req.method === "GET") {
       const res = await env.ROOM.get(env.ROOM.idFromName(st[1])).fetch("https://room/status");

@@ -145,10 +145,10 @@ async function doSelfStep(p, step, { fastMs = 300, q: given = null } = {}) {
     const qs = await Promise.all(players.map((p) => waitFor(p.w, (m) => m.type === "question" && m.pos === k)));
     const hq = await waitFor(host, (m) => m.type === "question" && m.pos === k);
     check(qs.every((q) => q && q.prompt === qs[0].prompt), `câu ${k}: học sinh thấy câu khác nhau`);
-    check(hq.prompt === qs[0].prompt, `câu ${k}: giáo viên và học sinh thấy câu khác nhau`);
+    check(hq.prompt === qs[0].prompt, `câu ${k}: giảng viên và học sinh thấy câu khác nhau`);
     prompts.push(qs[0].prompt);
     const orig = byPrompt.get(hq.prompt);
-    check(origOrder({ options: hq.options }) === origOrder(orig), `câu ${k}: giáo viên phải thấy thứ tự đáp án gốc`);
+    check(origOrder({ options: hq.options }) === origOrder(orig), `câu ${k}: giảng viên phải thấy thứ tự đáp án gốc`);
     optsByPlayer.push(new Set(qs.map((q) => q.options.map((o) => o.text).join("|"))).size);
     // một nửa lớp trả lời bằng nội dung đúng, nửa kia chọn sai
     players.forEach((p, i) => p.w.send(J({ type: "answer", pos: k, response: i % 2 === 0 ? correctIds(qs[i]) : [qs[i].options.find((o) => !isRightText(o.text) && !correctIds(qs[i]).includes(o.id)).id], clientMs: 500 })));

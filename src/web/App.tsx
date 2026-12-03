@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { Player } from "./Player";
 
-// Mã của giáo viên (đọc Excel/CSV, bảng điều khiển) chỉ tải khi mở /host, để điện thoại học sinh tải ít hơn trên mạng yếu.
+// Mã của giảng viên (đọc Excel/CSV, bảng điều khiển) chỉ tải khi mở /host, để điện thoại học sinh tải ít hơn trên mạng yếu.
 const Host = lazy(() => import("./Host").then((m) => ({ default: m.Host })));
 
 function Home() {
@@ -25,7 +25,7 @@ function Home() {
         />
         <button className="btn primary" disabled={pin.length !== 6}>Vào phòng</button>
       </form>
-      <a className="link" href="/host">Tôi là giáo viên</a>
+      <a className="link" href="/host">Tôi là giảng viên</a>
     </main>
   );
 }

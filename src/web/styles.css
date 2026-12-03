@@ -133,7 +133,7 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .mode input { margin-top: 4px; }
 .dash-stats .bignum { font-size: 34px; line-height: 1.1; }
 
-/* ================= Giao diện giáo viên ================= */
+/* ================= Giao diện giảng viên ================= */
 :root {
   --primary-soft: color-mix(in srgb, var(--primary) 12%, var(--surface));
   --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 14px rgba(15, 23, 42, .06);

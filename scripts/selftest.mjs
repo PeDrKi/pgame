@@ -1,4 +1,4 @@
-// Thử chế độ học sinh tự làm bài: N học sinh làm với tốc độ khác nhau, giáo viên theo dõi bảng, vào muộn, nối lại, hết giờ, bấm lặp.
+// Thử chế độ học sinh tự làm bài: N học sinh làm với tốc độ khác nhau, giảng viên theo dõi bảng, vào muộn, nối lại, hết giờ, bấm lặp.
 // Dùng: node scripts/selftest.mjs [http://localhost:8787] [soNguoi]   (cần `npm run dev` đang chạy)
 import WebSocket from "ws";
 

@@ -9,7 +9,7 @@ import { Icon, type IconName } from "./icons";
 import { Dashboard, type Dash, type DashRow } from "./Dashboard";
 import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion, type RevealInfo } from "./ui";
 
-const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giáo viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
+const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
 
 const PIN_STORE = "quiz:hostPin";
@@ -20,7 +20,7 @@ async function requestLogin(key: string): Promise<{ token?: string; error?: stri
   const timer = setTimeout(() => ctl.abort(), 20000);
   try {
     const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }), signal: ctl.signal });
-    if (res.status === 401) return { error: "Sai mã giáo viên." };
+    if (res.status === 401) return { error: "Sai mã giảng viên." };
     if (!res.ok) return { error: "Máy chủ chưa sẵn sàng, hãy thử lại sau ít phút." };
     return { token: ((await res.json()) as { token: string }).token };
   } catch {
@@ -47,10 +47,10 @@ function Login(props: { message: string; onLogin: (key: string) => Promise<strin
     <main className="screen center">
       <form className="card login" onSubmit={submit}>
         <div className="brand big"><span className="logo">P</span> PGame</div>
-        <h1>Đăng nhập giáo viên</h1>
+        <h1>Đăng nhập giảng viên</h1>
         {props.message ? <p className="warn" role="status">{props.message}</p> : null}
         <label className="field">
-          <span className="label">Mã giáo viên</span>
+          <span className="label">Mã giảng viên</span>
           <input type="password" autoComplete="current-password" autoFocus value={key} onChange={(e) => setKey(e.target.value)} />
         </label>
         {err ? <p className="error" role="alert">{err}</p> : null}
@@ -62,7 +62,7 @@ function Login(props: { message: string; onLogin: (key: string) => Promise<strin
 }
 
 export function Host() {
-  // Nhớ phòng đang chạy: giáo viên tải lại trang hoặc rớt mạng vẫn quay lại đúng phòng
+  // Nhớ phòng đang chạy: giảng viên tải lại trang hoặc rớt mạng vẫn quay lại đúng phòng
   const [pin, setPin] = useState<string | null>(() => readStore(PIN_STORE));
   const [token, setToken] = useState(() => readStore(SESSION_STORE) ?? "");
   const [auth, setAuth] = useState<"checking" | "out" | "in">(() => (readStore(SESSION_STORE) || readStore(KEY_STORE) ? "checking" : "out"));
@@ -114,7 +114,7 @@ export function Host() {
       );
       return;
     }
-    // Bản cũ lưu thẳng mã giáo viên trong trình duyệt: đổi một lần sang phiên đăng nhập rồi xóa mã đó đi
+    // Bản cũ lưu thẳng mã giảng viên trong trình duyệt: đổi một lần sang phiên đăng nhập rồi xóa mã đó đi
     const legacy = readStore(KEY_STORE);
     if (!legacy) return setAuth("out");
     login(legacy).then((err) => { if (err) { dropStore(KEY_STORE); setAuth("out"); } });
@@ -127,7 +127,7 @@ export function Host() {
     <div className="tapp">
       <header className="thead">
         <div className="thead-in">
-          <div className="brand"><span className="logo">P</span> PGame <span className="role">Giáo viên</span></div>
+          <div className="brand"><span className="logo">P</span> PGame <span className="role">Giảng viên</span></div>
           <nav className="tnav" aria-label="Chức năng">
             {TABS.map(([k, label, icon]) => (
               <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
@@ -254,7 +254,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const kickRow = (r: DashRow) => { if (online && confirm(`Loại "${r.nick}" khỏi phòng?`)) send("kick", { playerId: r.id }); };
   const kick = (p: RosterPlayer) => { if (online && confirm(`Loại "${p.nick}" khỏi phòng?`)) send("kick", { playerId: p.id }); };
 
-  if (authErr) return <main className="screen center"><p className="error">Phiên đăng nhập không còn hợp lệ (có thể mã giáo viên đã được đổi).</p><button className="btn primary" onClick={onAuthFail}>Đăng nhập lại</button></main>;
+  if (authErr) return <main className="screen center"><p className="error">Phiên đăng nhập không còn hợp lệ (có thể mã giảng viên đã được đổi).</p><button className="btn primary" onClick={onAuthFail}>Đăng nhập lại</button></main>;
 
   return (
     <div className="tapp">

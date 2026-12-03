@@ -1,4 +1,4 @@
-/** Bộ biểu tượng nhỏ dùng cho giao diện giáo viên (nét đơn giản, tô theo màu chữ). */
+/** Bộ biểu tượng nhỏ dùng cho giao diện giảng viên (nét đơn giản, tô theo màu chữ). */
 const PATHS = {
   play: "M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z",
   book: "M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM4 20.5A2.5 2.5 0 0 0 6.5 23H19v-5",

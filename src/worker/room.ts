@@ -50,7 +50,7 @@ interface AnswerRec {
 /** Thông tin để ghi vào D1 khi kết thúc (do Worker cấp lúc tạo phòng). */
 interface RoomMeta {
   sessionId: string;
-  ownerId?: string; // giáo viên tạo phòng; chỉ người này điều khiển phòng và nhận báo cáo
+  ownerId?: string; // giảng viên tạo phòng; chỉ người này điều khiển phòng và nhận báo cáo
   quizId: string | null;
   title: string;
   pin: string;
@@ -62,7 +62,7 @@ interface RoomState {
   firstStartedAt?: number; // lúc bắt đầu câu đầu tiên
   reportSaved?: boolean;
   reportTries?: number;
-  mode?: "live" | "self"; // live: cả lớp cùng làm, giáo viên điều khiển; self: học sinh tự làm theo tốc độ riêng
+  mode?: "live" | "self"; // live: cả lớp cùng làm, giảng viên điều khiển; self: học sinh tự làm theo tốc độ riêng
   status: "lobby" | "question" | "reveal" | "running" | "finished";
   locked: boolean;
   quiz: QuizQuestion[];
@@ -150,7 +150,7 @@ export class Room extends DurableObject<Env> {
       const mode = body.settings?.mode === "self" ? "self" : "live";
       const seed = crypto.randomUUID();
       const shuffleQ = body.settings?.shuffleQuestions === true;
-      // Cả lớp cùng làm: đảo một lần cho cả phòng (mọi người, kể cả giáo viên, cùng thấy một thứ tự). Tự làm: đảo riêng từng học sinh khi giao câu.
+      // Cả lớp cùng làm: đảo một lần cho cả phòng (mọi người, kể cả giảng viên, cùng thấy một thứ tự). Tự làm: đảo riêng từng học sinh khi giao câu.
       if (shuffleQ && mode === "live") quiz = shuffled(quiz, `${seed}|quiz`);
       await this.ctx.storage.deleteAll();
       this.answers.clear();
@@ -231,7 +231,7 @@ export class Room extends DurableObject<Env> {
   private async onAnon(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
     const s = this.s!;
     if (msg.type === "hostAuth") {
-      // Chỉ giáo viên tạo phòng mới điều khiển được phòng đó (giáo viên kia nhập đúng mã của mình vẫn bị từ chối)
+      // Chỉ giảng viên tạo phòng mới điều khiển được phòng đó (giảng viên kia nhập đúng mã của mình vẫn bị từ chối)
       const who = await ownerOf(this.env, msg.key);
       if (!who || who !== (s.meta?.ownerId ?? "teacher")) return void ws.close(1008, "unauthorized");
       ws.serializeAttachment({ role: "host" } satisfies Attachment);
@@ -244,7 +244,7 @@ export class Room extends DurableObject<Env> {
           reveal: s.status === "reveal" ? this.revealData().forHost : null,
           podium: s.status === "finished" ? this.podium() : null,
           mode: s.mode ?? "live",
-          prompts: s.mode === "self" ? s.quiz.map((q) => q.prompt.slice(0, 80)) : undefined, // để bảng theo dõi ghi tên câu (chỉ gửi cho giáo viên, một lần)
+          prompts: s.mode === "self" ? s.quiz.map((q) => q.prompt.slice(0, 80)) : undefined, // để bảng theo dõi ghi tên câu (chỉ gửi cho giảng viên, một lần)
         }),
       );
       if (s.mode === "self" && s.status === "running") this.sendDash(ws);
@@ -703,7 +703,7 @@ export class Room extends DurableObject<Env> {
       total: s.quiz.length,
       qtype: q.type,
       prompt: q.prompt,
-      options: p ? this.optsFor(p, s.pos) : q.options, // giáo viên luôn thấy thứ tự gốc; mỗi học sinh có thể thấy thứ tự riêng
+      options: p ? this.optsFor(p, s.pos) : q.options, // giảng viên luôn thấy thứ tự gốc; mỗi học sinh có thể thấy thứ tự riêng
       timeLimitSec: q.timeLimitSec,
       endsAt: s.endsAt,
       serverNow: Date.now(),
@@ -716,7 +716,7 @@ export class Room extends DurableObject<Env> {
     return optionsFor(s.quiz[qi], !!s.shuffleO, `${s.seed}|${p.id}|${qi}`);
   }
 
-  /** Gửi câu hỏi hiện tại: giáo viên thấy thứ tự gốc, mỗi học sinh thấy thứ tự đáp án riêng (nếu bật đảo). */
+  /** Gửi câu hỏi hiện tại: giảng viên thấy thứ tự gốc, mỗi học sinh thấy thứ tự đáp án riêng (nếu bật đảo). */
   private sendQuestionAll(): void {
     const s = this.s!;
     if (!s.shuffleO) return this.broadcast({ type: "question", ...this.publicQuestion() });

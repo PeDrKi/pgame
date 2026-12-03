@@ -1,6 +1,6 @@
 # Quiz lớp học (Cloudflare Workers + Durable Objects + React)
 
-Bản chạy thử: giáo viên tạo phòng từ CSV, học sinh vào bằng PIN trên điện thoại, chơi live, điểm theo tốc độ.
+Bản chạy thử: giảng viên tạo phòng từ CSV, học sinh vào bằng PIN trên điện thoại, chơi live, điểm theo tốc độ.
 
 ## Chạy trên máy (không cần tài khoản Cloudflare)
 
@@ -9,7 +9,7 @@ npm install
 npm run dev        # build giao diện + chạy Worker giả lập tại http://localhost:8787
 ```
 
-- Giáo viên: mở `http://localhost:8787/host`, nhập mã giáo viên `dev-secret` (trong `.dev.vars`), dán/mở CSV, bấm "Tạo phòng".
+- Giảng viên: mở `http://localhost:8787/host`, nhập mã giảng viên `dev-secret` (trong `.dev.vars`), dán/mở CSV, bấm "Tạo phòng".
 - Học sinh: mở `http://localhost:8787`, nhập PIN và biệt danh (hoặc mở thẳng `/p/<PIN>`).
 - Thử bằng điện thoại cùng wifi: dùng địa chỉ IP máy tính thay cho `localhost` (ví dụ `http://192.168.1.10:8787`).
 
@@ -20,49 +20,49 @@ Các lệnh khác: `npm test`, `npm run typecheck`, `npm run loadtest` (70 học
 ```bash
 npx wrangler login                 # mở trình duyệt để đăng nhập/đăng ký
 npm run deploy                     # build + deploy, in ra địa chỉ https://pgame.<tên-tài-khoản>.workers.dev
-npx wrangler secret put HOST_SECRET     # mã của giáo viên 1 (đặt dài, khó đoán)
-npx wrangler secret put HOST_SECRET_2   # mã của giáo viên 2 (tùy chọn)
+npx wrangler secret put HOST_SECRET     # mã của giảng viên 1 (đặt dài, khó đoán)
+npx wrangler secret put HOST_SECRET_2   # mã của giảng viên 2 (tùy chọn)
 ```
 
-Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ chối). **Tối đa 2 tài khoản giáo viên**, mỗi người một mã; mỗi người chỉ thấy kho đề và báo cáo của mình, và chỉ điều khiển được phòng do mình tạo. Hai mã không được trùng nhau (trùng thì mã 2 bị bỏ qua). Sau khi đặt, vào `<địa chỉ>/host`.
+Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ chối). **Tối đa 2 tài khoản giảng viên**, mỗi người một mã; mỗi người chỉ thấy kho đề và báo cáo của mình, và chỉ điều khiển được phòng do mình tạo. Hai mã không được trùng nhau (trùng thì mã 2 bị bỏ qua). Sau khi đặt, vào `<địa chỉ>/host`.
 
 ## Cấu trúc
 
 - `src/shared/scoring.ts` – công thức điểm, so đáp án, ân hạn 500 ms (có test).
 - `src/worker/index.ts` – `POST /api/rooms`, `GET /ws/<pin>`; còn lại là giao diện tĩnh.
 - `src/worker/room.ts` – một Durable Object = một phòng; máy trạng thái, token vào lại (lưu băm), chấm điểm ở server.
-- `src/web/` – React: `Host.tsx` (giáo viên), `Player.tsx` (học sinh), `lib.ts` (WebSocket + đọc CSV), `ui.tsx`, `styles.css`.
+- `src/web/` – React: `Host.tsx` (giảng viên), `Player.tsx` (học sinh), `lib.ts` (WebSocket + đọc CSV), `ui.tsx`, `styles.css`.
 - `migrations/0001_init.sql` – schema D1: kho đề, buổi chơi, người chơi (xem mục "Lưu dữ liệu").
 - `scripts/loadtest.mjs` – thử tải + kiểm tra bảo mật cơ bản.
 
 ## Giới hạn của bản chạy thử (làm dần theo thứ tự)
 
-1. Giáo viên đăng nhập bằng mã riêng (`HOST_SECRET`, `HOST_SECRET_2`), chưa có đăng nhập Google. Muốn đổi mã thì chạy lại `wrangler secret put`.
+1. Giảng viên đăng nhập bằng mã riêng (`HOST_SECRET`, `HOST_SECRET_2`), chưa có đăng nhập Google. Muốn đổi mã thì chạy lại `wrangler secret put`.
 2. Phòng đã kết thúc vẫn nằm trong Durable Object (chưa tự xóa); báo cáo đã có bản lưu riêng trong D1.
 3. Chưa giới hạn nhập sai PIN theo IP, chưa có thời hạn chờ cho kết nối chưa xác thực.
 4. Chưa có: cho vào phòng giữa chừng, xáo thứ tự câu/phương án, tạm dừng, ảnh trong câu hỏi, âm thanh, công tắc sáng/tối, lọc tên không phù hợp.
 5. Chưa kiểm thử trên Cloudflare thật, wifi trường/4G và nhiều loại điện thoại.
 
-## Đã có cho giáo viên khi đang dạy
+## Đã có cho giảng viên khi đang dạy
 
 - Danh sách người chơi theo thời gian thực, có nút × để loại (người bị loại có thể bị chặn vào lại, tên của họ dùng lại được).
 - "Đã trả lời x/N" khi đang hỏi; câu hỏi tự lộ đáp án khi mọi người còn kết nối đã trả lời, kể cả khi người chưa trả lời bị loại hoặc rớt mạng.
-- Tải lại trang giáo viên vẫn quay về đúng phòng đang chạy (PIN được nhớ trong trình duyệt).
+- Tải lại trang giảng viên vẫn quay về đúng phòng đang chạy (PIN được nhớ trong trình duyệt).
 - Học sinh thấy đáp án đúng, điểm chi tiết và hạng của riêng mình sau mỗi câu; chỉ host thấy Top 5. Điện thoại học sinh giữ màn hình sáng khi đang chơi (nếu trình duyệt hỗ trợ).
 
 ## Cách xếp hạng
 
 1. **Điểm cao hơn** xếp trên.
-2. **Bằng điểm: ai dùng ít thời gian hơn** xếp trên. Tổng thời gian = cộng thời gian trả lời của các câu đã trả lời (theo đồng hồ của máy chủ). Câu bỏ trống hoặc hết giờ tính đủ thời gian giới hạn của câu đó (câu không giới hạn thời gian thì không tính), để bỏ câu không thành lợi thế. Ở chế độ tự làm, câu đang làm dở lúc giáo viên bấm kết thúc chưa hết giờ nên chưa bị tính.
+2. **Bằng điểm: ai dùng ít thời gian hơn** xếp trên. Tổng thời gian = cộng thời gian trả lời của các câu đã trả lời (theo đồng hồ của máy chủ). Câu bỏ trống hoặc hết giờ tính đủ thời gian giới hạn của câu đó (câu không giới hạn thời gian thì không tính), để bỏ câu không thành lợi thế. Ở chế độ tự làm, câu đang làm dở lúc giảng viên bấm kết thúc chưa hết giờ nên chưa bị tính.
 3. Bằng cả điểm lẫn thời gian: theo tên A–Z (không xếp đồng hạng).
 
 Học sinh chỉ thấy hạng của mình; báo cáo có cột "Thời gian" và sắp xếp đúng theo thứ tự trên. Kiểm tra: `node scripts/ranktest.mjs`.
 
-## Đăng nhập giáo viên
+## Đăng nhập giảng viên
 
-- Giáo viên mở `/host`, nhập mã **một lần**, trình duyệt giữ phiên đăng nhập **30 ngày** (kể cả đóng và mở lại trình duyệt). Nút **Đăng xuất** ở đầu trang xóa phiên khỏi trình duyệt đó.
+- Giảng viên mở `/host`, nhập mã **một lần**, trình duyệt giữ phiên đăng nhập **30 ngày** (kể cả đóng và mở lại trình duyệt). Nút **Đăng xuất** ở đầu trang xóa phiên khỏi trình duyệt đó.
 - Trình duyệt **không lưu mã gốc**, chỉ lưu phiên có chữ ký của máy chủ. Phiên không đoán, không sửa được (đổi chủ phiên hay kéo dài hạn đều bị từ chối).
-- **Đổi mã** (`wrangler secret put HOST_SECRET` hoặc `HOST_SECRET_2`) thì **mọi phiên cũ tự hết hiệu lực**, giáo viên phải nhập mã mới. Đây cũng là cách thu hồi phiên khi nghi bị lộ hoặc mất máy.
+- **Đổi mã** (`wrangler secret put HOST_SECRET` hoặc `HOST_SECRET_2`) thì **mọi phiên cũ tự hết hiệu lực**, giảng viên phải nhập mã mới. Đây cũng là cách thu hồi phiên khi nghi bị lộ hoặc mất máy.
 - Mạng yếu lúc mở trang không làm bị đăng xuất: chỉ khi máy chủ trả lời rằng phiên không hợp lệ mới quay về màn hình đăng nhập.
 - Đăng nhập sai mã bị làm chậm khoảng 0,7 giây mỗi lần để khó dò mã, vì vậy hãy đặt mã dài và khó đoán.
 - Trình duyệt đã dùng bản cũ (có lưu mã): lần mở đầu tiên tự đổi sang phiên rồi xóa mã đã lưu.
@@ -72,13 +72,13 @@ Học sinh chỉ thấy hạng của mình; báo cáo có cột "Thời gian" v�
 
 Chọn lúc tạo phòng (tab "Soạn đề & tạo phòng" → "Cách chơi"):
 
-1. **Cả lớp cùng làm**: giáo viên điều khiển từng câu, sau mỗi câu hiện kết quả và Top 5 cho giáo viên; học sinh chỉ thấy hạng của mình.
-2. **Học sinh tự làm bài**: mỗi em làm theo tốc độ riêng, tự bấm "Câu tiếp"; giáo viên không phải điều khiển.
-   - Đồng hồ từng câu tính **riêng cho từng em**, bắt đầu từ lúc máy chủ giao câu (tải lại trang hay rớt mạng không được thêm giờ). Giáo viên không cần làm gì giữa các câu.
+1. **Cả lớp cùng làm**: giảng viên điều khiển từng câu, sau mỗi câu hiện kết quả và Top 5 cho giảng viên; học sinh chỉ thấy hạng của mình.
+2. **Học sinh tự làm bài**: mỗi em làm theo tốc độ riêng, tự bấm "Câu tiếp"; giảng viên không phải điều khiển.
+   - Đồng hồ từng câu tính **riêng cho từng em**, bắt đầu từ lúc máy chủ giao câu (tải lại trang hay rớt mạng không được thêm giờ). Giảng viên không cần làm gì giữa các câu.
    - Học sinh biết đúng/sai, đáp án đúng, giải thích và điểm ngay sau khi trả lời câu đó. Đáp án một câu chỉ gửi xuống sau khi em đó đã trả lời hoặc hết giờ.
-   - **Bảng theo dõi của giáo viên** (cập nhật mỗi giây): số em hoàn thành, số em đang làm, tỉ lệ đúng chung, điểm trung bình; từng em đang ở câu nào, đúng bao nhiêu, điểm, có mất kết nối không; mỗi câu bao nhiêu % đúng và câu cả lớp hay sai nhất. Sắp xếp theo điểm, tiến độ hoặc tên.
+   - **Bảng theo dõi của giảng viên** (cập nhật mỗi giây): số em hoàn thành, số em đang làm, tỉ lệ đúng chung, điểm trung bình; từng em đang ở câu nào, đúng bao nhiêu, điểm, có mất kết nối không; mỗi câu bao nhiêu % đúng và câu cả lớp hay sai nhất. Sắp xếp theo điểm, tiến độ hoặc tên.
    - Học sinh **vào muộn** được làm từ câu 1 nếu phòng chưa khóa. Rớt mạng thì vào lại làm tiếp đúng chỗ cũ.
-   - Giáo viên bấm **"Kết thúc buổi"** để chốt: em nào chưa xong bị chốt ở câu đang làm, ai cũng nhận hạng cuối của mình, và báo cáo được lưu vào D1 như bình thường.
+   - Giảng viên bấm **"Kết thúc buổi"** để chốt: em nào chưa xong bị chốt ở câu đang làm, ai cũng nhận hạng cuối của mình, và báo cáo được lưu vào D1 như bình thường.
    - Tiến độ mỗi em lưu thành một dòng riêng (`pl:<id>`) trong Durable Object, nên 70 em làm cùng lúc chỉ ghi các dòng nhỏ, không ghi lại cả đề.
    - Thử tự động: `node scripts/selftest.mjs` (70 học sinh, tốc độ khác nhau, vào muộn, nối lại, hết giờ, bấm lặp, kiểm tra báo cáo).
 
@@ -88,31 +88,31 @@ Dữ liệu lưu lâu dài trong cơ sở dữ liệu D1 (SQLite của Cloudflar
 
 | Bảng | Nội dung |
 |---|---|
-| `quizzes` | Kho bộ đề: tên, toàn bộ câu hỏi và đáp án đúng (chỉ giáo viên đọc được) |
+| `quizzes` | Kho bộ đề: tên, toàn bộ câu hỏi và đáp án đúng (chỉ giảng viên đọc được) |
 | `sessions` | Mỗi buổi chơi: tên đề, thời gian, số người, **bản sao đề lúc chơi** (sửa/xóa đề trong kho không làm hỏng báo cáo cũ) |
 | `players` | Mỗi người chơi một dòng: biệt danh, điểm, hạng, chuỗi đúng dài nhất, đáp án từng câu (JSON) |
 
-- Giáo viên dùng 3 tab: **Soạn đề & tạo phòng** (có nút "Lưu vào kho"), **Kho bộ đề** (dùng/sửa/xóa), **Báo cáo** (xếp hạng, tỉ lệ đúng từng câu, mỗi phương án được chọn bao nhiêu lần, câu khó nhất, tải bảng điểm CSV mở được bằng Excel).
+- Giảng viên dùng 3 tab: **Soạn đề & tạo phòng** (có nút "Lưu vào kho"), **Kho bộ đề** (dùng/sửa/xóa), **Báo cáo** (xếp hạng, tỉ lệ đúng từng câu, mỗi phương án được chọn bao nhiêu lần, câu khó nhất, tải bảng điểm CSV mở được bằng Excel).
 - Báo cáo được ghi **sau khi đã hiện kết quả cho cả lớp**, nên D1 chậm hay lỗi cũng không làm chậm buổi học. Nếu ghi lỗi, phòng tự thử lại thưa dần (khoảng 2 giờ). Kết thúc sớm giữa câu vẫn ghi đủ các câu đã chơi. Người bị loại khỏi phòng không có trong báo cáo.
 - Chạy trên máy: `npm run dev` tự tạo D1 cục bộ (trong `.wrangler/state`). Muốn xóa sạch dữ liệu thử: xóa thư mục `.wrangler/state`.
 - Đưa lên web: `npm run deploy` (Wrangler tự tạo database `quiz-db` ở lần đầu, rồi chạy `migrations/0001_init.sql`). Nếu không tự tạo được: `npx wrangler d1 create quiz-db`, dán `database_id` vào `wrangler.jsonc`, rồi `npm run deploy`.
-- Hai giáo viên được tách bằng cột `owner_id` (`teacher` = mã 1, `teacher2` = mã 2). Khi thêm đăng nhập Google (danh sách 2 email được phép) chỉ cần đổi `owner_id` thành id người dùng; các truy vấn đã lọc theo cột này.
+- Hai giảng viên được tách bằng cột `owner_id` (`teacher` = mã 1, `teacher2` = mã 2). Khi thêm đăng nhập Google (danh sách 2 email được phép) chỉ cần đổi `owner_id` thành id người dùng; các truy vấn đã lọc theo cột này.
 - Kiểm tra tách biệt dữ liệu: `node scripts/teachers-test.mjs` (khi `npm run dev` đang chạy).
 - API (header `Authorization: Bearer <HOST_SECRET>`): `GET/POST /api/quizzes`, `GET/PUT/DELETE /api/quizzes/:id`, `GET /api/sessions`, `GET/DELETE /api/sessions/:id`; `POST /api/rooms` nhận thêm `title`, `quizId`.
 - Dữ liệu cá nhân: chỉ lưu biệt danh học sinh tự đặt, không có email hay tên thật.
 
 ## Chạy trong môi trường mạng yếu
 
-Đã xử lý cho cả học sinh và giáo viên:
+Đã xử lý cho cả học sinh và giảng viên:
 
 - **Không mất đáp án**: học sinh bấm khi mất mạng thì đáp án được giữ trên máy, tự gửi lại (2 giây/lần) cho đến khi server báo đã nhận; màn hình hiện rõ "đang gửi / chưa gửi được".
 - **Phát hiện kết nối "chết"**: ping mỗi 5 giây, quá 12 giây không phản hồi thì tự đóng và nối lại (WebSocket treo im lặng là lỗi hay gặp trên 3G/wifi yếu). Server trả pong tự động, không đánh thức Durable Object.
 - **Nối lại có ngẫu nhiên hóa** (tối đa 5 giây) để 70 máy không đồng loạt dồn vào cùng lúc; tự nối ngay khi có mạng/mở lại tab.
 - **Vào phòng không lặp người**: máy học sinh tự tạo `token`, gửi kèm `join`; gửi lại bao nhiêu lần cũng chỉ là một người (không bị "tên đã dùng").
-- **Nối lại là thấy đúng màn hình hiện tại**: đang hỏi, đang xem kết quả (kèm điểm riêng), hay đã kết thúc; giáo viên cũng vậy (câu hỏi, kết quả, bục vinh danh).
+- **Nối lại là thấy đúng màn hình hiện tại**: đang hỏi, đang xem kết quả (kèm điểm riêng), hay đã kết thúc; giảng viên cũng vậy (câu hỏi, kết quả, bục vinh danh).
 - **Công bằng khi mạng chậm**: server tính giờ, nhưng bù tối đa 1,5 giây độ trễ theo số đo của máy học sinh (không thể khai gian vượt mức này); cộng thêm 0,5 giây ân hạn.
-- **Lệnh của giáo viên không bị lặp/mất**: `next`/`skip` kèm số câu hiện tại nên gửi lại hoặc đến muộn không nhảy cách câu; khi mất kết nối các nút điều khiển tạm khóa và có banner. Tạo phòng có thời hạn chờ 20 giây và báo rõ để bấm lại.
-- **Nhẹ**: trang học sinh ~14 KB gzip (Preact), JS có hash cache 1 năm, phần đọc Excel chỉ tải khi giáo viên mở file.
+- **Lệnh của giảng viên không bị lặp/mất**: `next`/`skip` kèm số câu hiện tại nên gửi lại hoặc đến muộn không nhảy cách câu; khi mất kết nối các nút điều khiển tạm khóa và có banner. Tạo phòng có thời hạn chờ 20 giây và báo rõ để bấm lại.
+- **Nhẹ**: trang học sinh ~14 KB gzip (Preact), JS có hash cache 1 năm, phần đọc Excel chỉ tải khi giảng viên mở file.
 
 Lưu ý: các con số trên đo trên máy giả lập (Chrome giả lập 3G chậm/offline), chưa đo trên Cloudflare thật.
 
@@ -120,7 +120,7 @@ Lưu ý: các con số trên đo trên máy giả lập (Chrome giả lập 3G c
 
 Mỗi câu có:
 - Đề bài và **từ 2 đến 4 phương án** (A–D). Loại `single` (một đáp án đúng) hoặc `multi` (chọn đủ tất cả đáp án đúng mới được điểm).
-- **Thời gian trả lời từ 10 giây trở lên, hoặc không giới hạn** (CSV: `không giới hạn`; JSON: `"timeLimitSec": null`). Câu không giới hạn kết thúc khi mọi người đang kết nối đã trả lời hoặc giáo viên bấm "Kết thúc câu".
+- **Thời gian trả lời từ 10 giây trở lên, hoặc không giới hạn** (CSV: `không giới hạn`; JSON: `"timeLimitSec": null`). Câu không giới hạn kết thúc khi mọi người đang kết nối đã trả lời hoặc giảng viên bấm "Kết thúc câu".
 - **Điểm cơ bản** (mặc định 100, từ 0 đến 200).
 
 Câu trả lời đúng được = **điểm cơ bản + thưởng thời gian + thưởng chuỗi đúng**:
@@ -130,7 +130,7 @@ Câu trả lời đúng được = **điểm cơ bản + thưởng thời gian +
 
 ## Nhập cả đề (không phải từng câu)
 
-Trang giáo viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc mẫu CSV), **Mở file Excel / CSV**, hoặc dán thẳng các ô từ Excel/Google Sheets vào khung nội dung. Nhận file `.xlsx` (đọc sheet đầu tiên) và `.csv`; chưa nhận `.xls` đời cũ. Bản sao các file mẫu nằm ở `templates/` (bản `.xlsx` được phục vụ từ `public/`).
+Trang giảng viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc mẫu CSV), **Mở file Excel / CSV**, hoặc dán thẳng các ô từ Excel/Google Sheets vào khung nội dung. Nhận file `.xlsx` (đọc sheet đầu tiên) và `.csv`; chưa nhận `.xls` đời cũ. Bản sao các file mẫu nằm ở `templates/` (bản `.xlsx` được phục vụ từ `public/`).
 
 - Hệ thống tự nhận dấu phân cách `,` `;` hoặc tab, và file có BOM UTF-8 của Excel.
 - Báo **mọi lỗi một lượt**, ghi rõ số dòng **đúng như trong Excel/CSV** (ví dụ "Dòng 3: cần từ 2 đến 4 phương án"), kể cả khi có dòng trống. Nút tạo phòng chỉ mở khi đề không còn lỗi; có phần xem trước các câu.
@@ -161,7 +161,7 @@ Thứ tự được tính từ một hạt giống riêng của mỗi phòng và
 
 Script **không** ghi đè `wrangler.jsonc`, `.dev.vars` và chính `update.bat`.
 
-## Giao diện giáo viên
+## Giao diện giảng viên
 
 Thanh công cụ có 3 mục (trên điện thoại nằm ở đáy màn hình):
 

@@ -1,9 +1,9 @@
-// Gọi API giáo viên với mã HOST_SECRET, có hạn chờ để mạng yếu không treo giao diện.
+// Gọi API giảng viên với mã HOST_SECRET, có hạn chờ để mạng yếu không treo giao diện.
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-// Khi máy chủ báo phiên hết hạn (401), trang giáo viên tự quay về màn hình đăng nhập
+// Khi máy chủ báo phiên hết hạn (401), trang giảng viên tự quay về màn hình đăng nhập
 let unauthorizedHandler: (() => void) | null = null;
 export const setUnauthorizedHandler = (fn: (() => void) | null) => { unauthorizedHandler = fn; };
 export const notifyUnauthorized = () => unauthorizedHandler?.();

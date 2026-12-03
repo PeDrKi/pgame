@@ -71,7 +71,7 @@ async function run(mode) {
     const z = rep.players[0], a = rep.players[1], c = rep.players[3];
     check(z.timeSec > 0 && z.timeSec < a.timeSec, `[${mode}] thời gian Zed (${z.timeSec}) phải nhỏ hơn Amy (${a.timeSec})`);
     check(a.timeSec - z.timeSec >= 3, `[${mode}] chênh lệch thời gian phải ≈ 4 giây (2 câu × 2 giây): ${a.timeSec - z.timeSec}`);
-    // Cả lớp cùng làm: câu bỏ trống tính đủ giới hạn (2 × 20 giây). Tự làm: câu đang làm dở lúc giáo viên kết thúc chưa hết giờ nên không bị tính.
+    // Cả lớp cùng làm: câu bỏ trống tính đủ giới hạn (2 × 20 giây). Tự làm: câu đang làm dở lúc giảng viên kết thúc chưa hết giờ nên không bị tính.
     if (mode === "live") check(c.timeSec >= 40, `[live] Cat bỏ cả 2 câu phải bị tính đủ 40 giây giới hạn, nhận ${c.timeSec}`);
   }
   Object.values(P).forEach((w) => w.close()); host.close();

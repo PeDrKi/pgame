@@ -65,13 +65,13 @@ export function Player({ pin }: { pin: string }) {
   const [podium, setPodium] = useState<{ nick: string; score: number }[]>([]);
   const [score, setScore] = useState(0);
   const [self, setSelf] = useState(false); // chế độ tự làm bài: học sinh tự bấm "Câu tiếp"
-  const [autoNext, setAutoNext] = useState(0); // giáo viên bật tự chuyển câu: số giây (0 = tắt)
+  const [autoNext, setAutoNext] = useState(0); // giảng viên bật tự chuyển câu: số giây (0 = tắt)
   const [autoLeft, setAutoLeft] = useState<number | null>(null); // số giây còn lại trước khi tự chuyển
   const [autoStop, setAutoStop] = useState(false); // học sinh bấm "Dừng" ở câu này
   const [advancing, setAdvancing] = useState(false); // đã bấm "Câu tiếp", đang chờ server giao câu mới
   const [doneInfo, setDoneInfo] = useState<DoneInfo | null>(null);
   const [finalRank, setFinalRank] = useState<number | null>(null);
-  const [track, setTrack] = useState(false); // giáo viên bật theo dõi việc rời màn hình làm bài
+  const [track, setTrack] = useState(false); // giảng viên bật theo dõi việc rời màn hình làm bài
   const [awayNote, setAwayNote] = useState(false); // vừa quay lại sau khi rời màn hình: nhắc học sinh
   const awayAt = useRef<number | null>(null); // lúc bắt đầu rời màn hình (đang làm câu hỏi)
   const awayQueue = useRef<number[]>([]); // các lần rời chưa gửi được (mất mạng)
@@ -275,7 +275,7 @@ export function Player({ pin }: { pin: string }) {
   }, [autoLeft]);
 
   // Theo dõi việc rời màn hình khi đang làm câu hỏi (chuyển tab, mở ứng dụng khác, bấm sang cửa sổ khác).
-  // Chỉ là tín hiệu để giáo viên tham khảo; học sinh được báo trước và được nhắc lại khi quay về.
+  // Chỉ là tín hiệu để giảng viên tham khảo; học sinh được báo trước và được nhắc lại khi quay về.
   useEffect(() => {
     if (!track) return;
     const leave = () => { if (phaseRef.current === "question" && awayAt.current === null) awayAt.current = Date.now(); };
@@ -402,7 +402,7 @@ export function Player({ pin }: { pin: string }) {
       {phase === "wait" && (
         <div className="center screen" style={{ minHeight: "60vh" }}>
           <h1>Đã vào phòng!</h1>
-          <p className="muted">Chờ giáo viên bắt đầu… ({count} người chơi)</p>
+          <p className="muted">Chờ giảng viên bắt đầu… ({count} người chơi)</p>
         </div>
       )}
 
@@ -412,7 +412,7 @@ export function Player({ pin }: { pin: string }) {
             <span className="muted">Câu {q.pos + 1}/{q.total}</span>
             <Timer q={q} />
           </div>
-          {track && awayNote ? <p className="warn" role="alert">Bạn vừa rời khỏi màn hình làm bài. Việc này đã được ghi lại và giáo viên sẽ thấy.</p> : null}
+          {track && awayNote ? <p className="warn" role="alert">Bạn vừa rời khỏi màn hình làm bài. Việc này đã được ghi lại và giảng viên sẽ thấy.</p> : null}
           <div className="nocopy" onContextMenu={(e) => e.preventDefault()} onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
           <h2 className="prompt" style={{ fontSize: 24 }}>{q.prompt}</h2>
 
@@ -431,7 +431,7 @@ export function Player({ pin }: { pin: string }) {
             <Options options={q.options} selected={picked} disabled={phase === "answered" || timeUp} onPick={(id) => { setPicked([id]); submit([id]); }} />
           )}
           </div>
-          {track && phase === "question" ? <p className="muted small" style={{ textAlign: "center" }}>Hãy ở lại màn hình này khi làm bài: việc rời đi sẽ được ghi lại cho giáo viên.</p> : null}
+          {track && phase === "question" ? <p className="muted small" style={{ textAlign: "center" }}>Hãy ở lại màn hình này khi làm bài: việc rời đi sẽ được ghi lại cho giảng viên.</p> : null}
 
           {phase === "answered" && sendState === "sending" && (
             <p className={connected ? "muted" : "warn"} role="status">
@@ -507,7 +507,7 @@ export function Player({ pin }: { pin: string }) {
               </>
             ) : null}
           </div>
-          <p className="muted" style={{ textAlign: "center" }}>Hạng có thể thay đổi khi các bạn khác làm xong. Giữ trang này mở; khi giáo viên kết thúc, kết quả cuối sẽ hiện ra.</p>
+          <p className="muted" style={{ textAlign: "center" }}>Hạng có thể thay đổi khi các bạn khác làm xong. Giữ trang này mở; khi giảng viên kết thúc, kết quả cuối sẽ hiện ra.</p>
         </>
       )}
 

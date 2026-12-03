@@ -16,6 +16,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - `scripts/shuffletest.mjs` kiểm thử đảo câu/đáp án và cảnh báo (cả hai chế độ).
 
 ### Thay đổi
+- Đổi cách gọi "giáo viên" thành "giảng viên" trên toàn bộ giao diện, thông báo và tài liệu (mã nguồn, README, file mẫu).
 - Chữ cái và màu A/B/C/D theo vị trí hiển thị; mã đáp án bên trong không đổi nên chấm điểm và báo cáo (theo thứ tự câu gốc) không bị ảnh hưởng.
 - `update.bat` có thêm lựa chọn đưa lên web rồi đưa lên GitHub (gọi `push-github.bat`) trong một lần chạy; nếu đưa lên web lỗi thì không đẩy GitHub. `update.bat` không tự ghi đè được chính nó nên lần này cần chép tay bản mới.
 - Chế độ tự làm có đảo câu: báo cáo tính số câu đã chơi là cả đề nếu có người bắt đầu.
