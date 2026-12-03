@@ -12,7 +12,7 @@ export interface QuizQuestion {
 }
 
 export function validateQuiz(raw: unknown): QuizQuestion[] | null {
-  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 100) return null;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 200) return null;
   const out: QuizQuestion[] = [];
   for (const q of raw as Record<string, unknown>[]) {
     if (!q || typeof q !== "object") return null;

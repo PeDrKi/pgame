@@ -74,6 +74,7 @@ interface RoomState {
   shuffleQ?: boolean; // đảo thứ tự câu hỏi (cả lớp cùng làm: một thứ tự chung cho cả phòng; tự làm: mỗi học sinh một thứ tự)
   shuffleO?: boolean; // đảo thứ tự đáp án riêng cho từng học sinh
   track?: boolean; // ghi lại việc rời màn hình làm bài
+  autoNext?: number; // chế độ tự làm: tự chuyển câu sau N giây kể từ khi có kết quả (0 = tắt, 1–10)
   seed?: string; // hạt giống để đảo (cố định theo phòng nên học sinh nối lại vẫn thấy đúng thứ tự cũ)
   players: Record<string, PlayerState>;
 }
@@ -143,7 +144,7 @@ export class Room extends DurableObject<Env> {
 
     if (url.pathname === "/init" && req.method === "POST") {
       if (this.s && this.s.status !== "finished") return new Response("pin in use", { status: 409 });
-      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean }; meta?: RoomMeta };
+      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number }; meta?: RoomMeta };
       let quiz = validateQuiz(body.quiz);
       if (!quiz) return new Response("invalid quiz", { status: 400 });
       const mode = body.settings?.mode === "self" ? "self" : "live";
@@ -161,6 +162,7 @@ export class Room extends DurableObject<Env> {
         shuffleQ,
         shuffleO: body.settings?.shuffleOptions === true,
         track: body.settings?.trackAway === true,
+        autoNext: mode === "self" ? Math.min(10, Math.max(0, Math.round(Number(body.settings?.autoNext) || 0))) : 0,
         seed,
         status: "lobby",
         locked: false,
@@ -281,7 +283,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, autoNext: s.autoNext ?? 0 }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -567,7 +569,7 @@ export class Room extends DurableObject<Env> {
           .prepare(
             "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
-          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
+          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, autoNext: s.autoNext ?? 0 }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
       ];
       // Nhiều người chơi trong một lệnh
       const rows = ranked.map((p, i) => {
@@ -744,6 +746,7 @@ export class Room extends DurableObject<Env> {
       status: s.status,
       locked: s.locked,
       track: !!s.track,
+      autoNext: s.autoNext ?? 0,
       shuffleQ: !!s.shuffleQ,
       shuffleO: !!s.shuffleO,
       pos: s.pos,
@@ -789,7 +792,7 @@ export class Room extends DurableObject<Env> {
     p.awayN = (p.awayN ?? 0) + 1;
     p.awayMs = (p.awayMs ?? 0) + ms;
     const qs = (p.awayQs ??= []);
-    if (!qs.includes(qi) && qs.length < 100) qs.push(qi);
+    if (!qs.includes(qi) && qs.length < 200) qs.push(qi);
     if (s.mode === "self") {
       await this.savePlayer(p);
       this.markDashDirty();

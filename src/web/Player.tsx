@@ -65,6 +65,9 @@ export function Player({ pin }: { pin: string }) {
   const [podium, setPodium] = useState<{ nick: string; score: number }[]>([]);
   const [score, setScore] = useState(0);
   const [self, setSelf] = useState(false); // chế độ tự làm bài: học sinh tự bấm "Câu tiếp"
+  const [autoNext, setAutoNext] = useState(0); // giáo viên bật tự chuyển câu: số giây (0 = tắt)
+  const [autoLeft, setAutoLeft] = useState<number | null>(null); // số giây còn lại trước khi tự chuyển
+  const [autoStop, setAutoStop] = useState(false); // học sinh bấm "Dừng" ở câu này
   const [advancing, setAdvancing] = useState(false); // đã bấm "Câu tiếp", đang chờ server giao câu mới
   const [doneInfo, setDoneInfo] = useState<DoneInfo | null>(null);
   const [finalRank, setFinalRank] = useState<number | null>(null);
@@ -121,12 +124,14 @@ export function Player({ pin }: { pin: string }) {
         switch (m.type) {
           case "joined":
             setTrack(!!m.track);
+            setAutoNext(Number(m.autoNext) || 0);
             markJoined(m.nickname);
             setPhase("wait");
             break;
           case "rejoined": {
             markJoined(m.nickname);
             setTrack(!!m.track);
+            setAutoNext(Number(m.autoNext) || 0);
             flushAway();
             setScore(m.score);
             setCount(m.count);
@@ -252,9 +257,22 @@ export function Player({ pin }: { pin: string }) {
 
   const goNext = () => {
     if (!q || advancing) return;
+    setAutoLeft(null);
     setAdvancing(true);
     sock.current?.send({ type: "next", pos: q.pos });
   };
+
+  // Tự chuyển câu: đếm ngược từ lúc có kết quả; hết số giây thì tự bấm "Câu tiếp" (học sinh vẫn bấm sớm hoặc bấm "Dừng" được)
+  useEffect(() => { setAutoStop(false); setAutoLeft(null); }, [q?.pos]);
+  useEffect(() => {
+    if (!self || !autoNext || phase !== "reveal" || advancing || autoStop || !q) return;
+    setAutoLeft(autoNext);
+    const t = setInterval(() => setAutoLeft((v) => (v === null ? v : Math.max(0, v - 1))), 1000);
+    return () => clearInterval(t);
+  }, [self, autoNext, phase, advancing, autoStop, q?.pos]);
+  useEffect(() => {
+    if (autoLeft === 0 && self && phase === "reveal" && !advancing && !autoStop) goNext();
+  }, [autoLeft]);
 
   // Theo dõi việc rời màn hình khi đang làm câu hỏi (chuyển tab, mở ứng dụng khác, bấm sang cửa sổ khác).
   // Chỉ là tín hiệu để giáo viên tham khảo; học sinh được báo trước và được nhắc lại khi quay về.
@@ -465,8 +483,9 @@ export function Player({ pin }: { pin: string }) {
           {self ? (
             <div style={{ textAlign: "center", display: "grid", gap: 8 }}>
               <button className="btn primary" disabled={advancing} onClick={goNext}>
-                {advancing ? "Đang chuyển…" : q && q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp →"}
+                {advancing ? "Đang chuyển…" : (q && q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp →") + (autoLeft ? ` (${autoLeft}s)` : "")}
               </button>
+              {autoLeft && !advancing ? <button className="btn sm ghost" onClick={() => { setAutoStop(true); setAutoLeft(null); }}>Dừng tự chuyển câu</button> : null}
               {advancing && !connected ? <p className="warn" role="status">Mất mạng, sẽ tự chuyển khi có mạng.</p> : null}
             </div>
           ) : (

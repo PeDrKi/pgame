@@ -14,7 +14,7 @@ export interface QuizQuestion {
 
 export const MIN_TIME_LIMIT_SEC = 10;
 export const MAX_TIME_LIMIT_SEC = 3600;
-export const MAX_QUESTIONS = 100;
+export const MAX_QUESTIONS = 200;
 export const DEFAULT_POINTS = 100;
 export const MAX_POINTS = 200;
 

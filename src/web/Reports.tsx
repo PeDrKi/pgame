@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 interface SessionRow { id: string; title: string; pin: string; finished_at: number; played_count: number; question_count: number; player_count: number; avg_score: number | null }
 interface Answer { r: string[]; c: number; ms: number; p: number }
 interface Report {
-  session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean };
+  session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number };
   players: { rank: number; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; awayCount?: number; awaySec?: number; awayQs?: number[]; fastCount?: number; answers: (Answer | null)[] }[];
   questions: { position: number; prompt: string; options: { id: string; text: string }[]; correct: string[]; answered: number; unanswered: number; correctCount: number; pctCorrect: number; avgSec: number | null; optionCounts: Record<string, number> }[];
 }
@@ -84,11 +84,12 @@ export function Reports(props: { hostKey: string }) {
           <div className="stat"><div className="stat-n">{avg}</div><div className="muted">điểm trung bình</div></div>
           <div className="stat"><div className="stat-n">{pct}%</div><div className="muted">tỉ lệ đúng chung</div></div>
         </div>
-        {s.shuffleQuestions || s.shuffleOptions || s.trackAway ? (
+        {s.shuffleQuestions || s.shuffleOptions || s.trackAway || s.autoNext ? (
           <div className="chips">
             {s.shuffleQuestions ? <span className="chip">Đã đảo câu hỏi</span> : null}
             {s.shuffleOptions ? <span className="chip">Đã đảo đáp án</span> : null}
             {s.trackAway ? <span className="chip">Có theo dõi rời màn hình</span> : null}
+            {s.autoNext ? <span className="chip">Tự chuyển câu sau {s.autoNext} giây</span> : null}
           </div>
         ) : null}
         {open.players.some(suspect) ? (

@@ -92,9 +92,11 @@ describe("importQuiz: nhập cả đề", () => {
     expect(r.questions[0].options).toHaveLength(4);
   });
 
-  it("quá 100 câu bị báo", () => {
-    const rows = [H, ...Array.from({ length: 101 }, (_, i) => `single,Q${i},a,b,,,a,15,100,`)];
-    expect(importQuiz(rows.join("\n")).errors.join(" ")).toMatch(/Tối đa 100 câu/);
+  it("đủ 200 câu thì nhận, quá 200 câu bị báo", () => {
+    const mk = (n: number) => [H, ...Array.from({ length: n }, (_, i) => `single,Q${i},a,b,,,a,15,100,`)].join("\n");
+    expect(importQuiz(mk(200))).toMatchObject({ errors: [], questions: expect.any(Array) });
+    expect(importQuiz(mk(200)).questions).toHaveLength(200);
+    expect(importQuiz(mk(201)).errors.join(" ")).toMatch(/Tối đa 200 câu/);
   });
 
   it("JSON cũng đọc được và báo lỗi theo số câu", () => {

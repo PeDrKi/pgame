@@ -323,3 +323,7 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 .flag { display: inline-block; margin-left: 8px; padding: 1px 8px; font-size: 12px; font-weight: 700; border-radius: 99px; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; white-space: nowrap; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .flag { color: #fde68a; background: #422006; border-color: #92400e; } }
 .table tr.suspect td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+
+/* Cài đặt riêng cho chế độ tự làm bài */
+.subsettings { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); display: grid; gap: 8px; }
+.subsettings .field select { max-width: 320px; }

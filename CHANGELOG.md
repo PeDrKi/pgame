@@ -5,6 +5,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 ## 2026-12-03
 
 ### Thêm
+- **Tự chuyển câu (chế độ học sinh tự làm)**: mục đầu tiên trong "Cài đặt cho học sinh tự làm" khi tạo phòng, chọn Tắt hoặc 1–10 giây. Sau khi có kết quả, nút "Câu tiếp" đếm ngược rồi tự chuyển; học sinh vẫn bấm sớm hoặc bấm "Dừng tự chuyển câu" để đọc giải thích. Báo cáo ghi cấu hình này.
 - **Đảo thứ tự câu hỏi**: chế độ tự làm, mỗi học sinh một thứ tự riêng (bạn bên cạnh không cùng câu); chế độ cả lớp, cả lớp thấy một thứ tự mới mỗi buổi. Thứ tự cố định theo từng học sinh nên nối lại mạng vẫn thấy đúng câu cũ.
 - **Đảo thứ tự đáp án** riêng từng học sinh (A/B/C/D xếp khác nhau). Giữ nguyên thứ tự với câu Đúng/Sai (2 đáp án) và câu có đáp án kiểu "Tất cả các ý trên", "A và B", "Cả hai"... để đề vẫn đúng nghĩa. Giáo viên luôn thấy thứ tự gốc.
 - **Ghi lại việc rời màn hình** (chuyển tab / mở ứng dụng khác khi đang làm câu hỏi): học sinh được báo trước, số lần và tổng thời gian hiện trên bảng theo dõi (cột Cảnh báo) và trong báo cáo, kèm câu bị rời.

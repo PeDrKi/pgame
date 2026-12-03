@@ -134,9 +134,13 @@ Trang giáo viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc mẫ
 
 - Hệ thống tự nhận dấu phân cách `,` `;` hoặc tab, và file có BOM UTF-8 của Excel.
 - Báo **mọi lỗi một lượt**, ghi rõ số dòng **đúng như trong Excel/CSV** (ví dụ "Dòng 3: cần từ 2 đến 4 phương án"), kể cả khi có dòng trống. Nút tạo phòng chỉ mở khi đề không còn lỗi; có phần xem trước các câu.
-- Tối đa 100 câu mỗi đề. Cũng nhận JSON (mảng câu hỏi) nếu cần.
+- Tối đa 200 câu mỗi đề. Cũng nhận JSON (mảng câu hỏi) nếu cần.
 - Cột: `type` (single/multi), `prompt`, `a`..`d` (điền 2 đến 4 ô), `correct` (nhiều đáp án cách nhau bằng `|`), `time` (từ 10 giây hoặc `không giới hạn`), `points` (0–200), `explanation`. Tiêu đề cột tiếng Việt (Đề bài, Đáp án đúng, Thời gian, Điểm, Giải thích) cũng được.
 - Mã nguồn đọc đề: `src/web/quizImport.ts` (CSV/dán/JSON), `src/web/xlsxImport.ts` (.xlsx, dùng thư viện `read-excel-file`, chỉ tải khi mở file Excel), có test ở `src/web/quizImport.test.ts`.
+
+## Tự chuyển câu (chế độ tự làm)
+
+Khi tạo phòng ở chế độ "Học sinh tự làm bài", mục "Cài đặt cho học sinh tự làm" cho chọn tự chuyển câu sau 1–10 giây kể từ lúc có kết quả (mặc định Tắt). Nút "Câu tiếp" đếm ngược; học sinh có thể bấm sớm hoặc bấm "Dừng tự chuyển câu" ở câu đó.
 
 ## Chống gian lận
 

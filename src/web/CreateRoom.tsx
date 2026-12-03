@@ -6,8 +6,8 @@ import { fetchQuiz, fmtDate, useQuizList, type QuizRow } from "./Library";
 import { importQuiz } from "./quizImport";
 import { keepOptionOrder } from "../shared/shuffle";
 
-export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean }
-export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true });
+export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; autoNext: number }
+export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, autoNext: 0 });
 
 interface Props {
   hostKey: string;
@@ -64,7 +64,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { authorization: `Bearer ${hostKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track } }),
+        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track, autoNext: draft.mode === "self" ? draft.autoNext : 0 } }),
         signal: ctl.signal,
       });
       if (res.status === 401) { notifyUnauthorized(); return; }
@@ -137,6 +137,19 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
             <span className="muted">Mỗi em làm theo tốc độ riêng. Giáo viên theo dõi tiến độ trực tiếp trên bảng.</span>
           </label>
         </div>
+        {draft.mode === "self" ? (
+          <div className="subsettings">
+            <h3 className="group-title sm">Cài đặt cho học sinh tự làm</h3>
+            <label className="field inline">
+              <span className="label">Tự chuyển câu sau khi có kết quả</span>
+              <select value={draft.autoNext} onChange={(e) => setDraft({ ...draft, autoNext: Number(e.target.value) })} aria-label="Tự chuyển câu">
+                <option value={0}>Tắt (học sinh tự bấm "Câu tiếp")</option>
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Sau {n} giây</option>)}
+              </select>
+              <span className="muted">Học sinh vẫn bấm "Câu tiếp" sớm hoặc bấm "Dừng" để đọc kỹ giải thích.</span>
+            </label>
+          </div>
+        ) : null}
       </section>
 
       <section className="panel">
