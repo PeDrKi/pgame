@@ -153,7 +153,7 @@ Thứ tự được tính từ một hạt giống riêng của mỗi phòng và
 1. Để `update.bat` trong thư mục dự án (cùng chỗ với `package.json`).
 2. Tải `quiz-game-update.zip` mới vào thư mục Downloads.
 3. Bấm đúp `update.bat` (hoặc kéo thả file zip lên `update.bat`).
-4. Script tự: sao lưu bản cũ vào `.backup\<ngày-giờ>`, ghi đè mã nguồn mới, `npm install`, kiểm tra kiểu (typecheck), rồi hỏi chạy thử / đưa lên web / xong.
+4. Script tự: sao lưu bản cũ vào `.backup\<ngày-giờ>`, ghi đè mã nguồn mới, `npm install`, kiểm tra kiểu (typecheck), rồi hỏi: chạy thử / đưa lên web rồi GitHub / chỉ đưa lên web / xong. Lựa chọn GitHub gọi `push-github.bat` (dùng `COMMIT_MSG.txt` làm commit message); `push-github.bat` vẫn chạy riêng được.
 
 Script **không** ghi đè `wrangler.jsonc`, `.dev.vars` và chính `update.bat`.
 

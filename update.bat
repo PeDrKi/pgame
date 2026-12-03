@@ -79,11 +79,44 @@ echo  %BK%
 echo ============================================
 echo.
 echo  1 = Chay thu tren may ^(npm run dev, bam Ctrl+C de dung^)
-echo  2 = Dua len web ^(npm run deploy^)
-echo  3 = Xong, khong lam gi them
+echo  2 = Dua len web, roi dua len GitHub ^(nen chon^)
+echo  3 = Chi dua len web
+echo  4 = Xong, khong lam gi them
 echo.
-choice /c 123 /n /m "Chon 1, 2 hoac 3: "
-if errorlevel 3 goto :done
+choice /c 1234 /n /m "Chon 1, 2, 3 hoac 4: "
+if errorlevel 4 goto :done
+if errorlevel 3 goto :deploy
+if errorlevel 2 goto :deploygit
+if errorlevel 1 goto :dev
+
+:dev
+
+:dev
+call npm run dev
+goto :done
+
+:deploygit
+set "PG_ALSO_GIT=1"
+
+:deploy
+echo.
+echo Dang dua len web. Neu duoc hoi "apply migration" thi chon Yes.
+call npm run deploy
+if errorlevel 1 goto :deployfail
+echo.
+echo Da dua len web xong.
+if defined PG_ALSO_GIT goto :gitonly
+goto :done
+
+:gitonly
+echo.
+echo Dang dua len GitHub...
+set "PG_NOPAUSE=1"
+call "%~dp0push-github.bat"
+if errorlevel 1 goto :gitfail
+goto :done
+
+:done
 if errorlevel 2 goto :deploy
 if errorlevel 1 goto :dev
 
@@ -135,8 +168,15 @@ echo Muon quay lai ban cu: chep noi dung thu muc %BK% de len thu muc nay.
 goto :fail
 
 :deployfail
-echo Dua len web bi loi. Hay gui nguyen van thong bao o tren cho tro ly.
+echo Dua len web bi loi, nen CHUA dua len GitHub. Hay gui nguyen van thong bao o tren cho tro ly.
 goto :fail
+
+:gitfail
+echo.
+echo Ma nguon da cap nhat ^(va dua len web neu ban chon^), nhung buoc dua len GitHub bi loi.
+echo Hay gui nguyen van thong bao o tren cho tro ly. Co the chay lai rieng push-github.bat.
+pause
+exit /b 1
 
 :fail
 echo.

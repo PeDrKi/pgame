@@ -73,7 +73,7 @@ if errorlevel 1 goto :fail
 echo.
 echo Xong. Code da len GitHub.
 echo.
-pause
+if not defined PG_NOPAUSE pause
 exit /b 0
 
 :nogit
@@ -93,5 +93,5 @@ goto :fail
 echo.
 echo Co loi. Hay chup/dan nguyen van thong bao o tren cho tro ly.
 echo.
-pause
+if not defined PG_NOPAUSE pause
 exit /b 1
