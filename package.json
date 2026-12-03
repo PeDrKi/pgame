@@ -16,6 +16,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261127.1",
     "@preact/preset-vite": "^2.10.6",
+    "@types/katex": "^0.16.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
@@ -26,6 +27,7 @@
     "ws": "^8.18.0"
   },
   "dependencies": {
+    "katex": "^0.16.22",
     "preact": "^11.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

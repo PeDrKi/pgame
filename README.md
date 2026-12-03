@@ -138,6 +138,10 @@ Trang giảng viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc m�
 - Cột: `type` (single/multi), `prompt`, `a`..`d` (điền 2 đến 4 ô), `correct` (nhiều đáp án cách nhau bằng `|`), `time` (từ 10 giây hoặc `không giới hạn`), `points` (0–200), `explanation`. Tiêu đề cột tiếng Việt (Đề bài, Đáp án đúng, Thời gian, Điểm, Giải thích) cũng được.
 - Mã nguồn đọc đề: `src/web/quizImport.ts` (CSV/dán/JSON), `src/web/xlsxImport.ts` (.xlsx, dùng thư viện `read-excel-file`, chỉ tải khi mở file Excel), có test ở `src/web/quizImport.test.ts`.
 
+## Công thức toán
+
+Đề bài, đáp án và giải thích viết được công thức kiểu LaTeX giữa hai dấu `$`: `$\frac{1}{2}$`, `$x^2+1$`, `$\sqrt{x}$`. Công thức riêng dòng viết `$$...$$`. Muốn in đúng ký tự đô la thì viết `\$`; chữ thường như "giá 5$ và 6$" không bị nhận nhầm. Công thức hiện ở máy học sinh, giảng viên, phần xem trước khi soạn và báo cáo. Thư viện vẽ công thức (KaTeX) chỉ được tải khi đề thật sự có công thức. Dùng file Excel (.xlsx) thì viết thẳng; viết CSV bằng tay mà công thức có dấu phẩy thì đặt cả ô trong dấu nháy kép. Nút "Đề mẫu có công thức" trong trình soạn và file `templates/mau-de-cong-thuc.csv` là ví dụ. Hình ảnh trong câu hỏi chưa hỗ trợ.
+
 ## Tự chuyển câu (chế độ tự làm)
 
 Khi tạo phòng ở chế độ "Học sinh tự làm bài", mục "Cài đặt cho học sinh tự làm" cho chọn tự chuyển câu sau 1–10 giây kể từ lúc có kết quả (mặc định Tắt). Nút "Câu tiếp" đếm ngược; học sinh có thể bấm sớm hoặc bấm "Dừng tự chuyển câu" ở câu đó.
@@ -149,6 +153,7 @@ Khi tạo phòng, mục "Chống gian lận" có 3 lựa chọn (mặc định b
 - **Đảo thứ tự câu hỏi**: chế độ tự làm, mỗi học sinh một thứ tự riêng; chế độ cả lớp, một thứ tự chung khác thứ tự trong đề.
 - **Đảo thứ tự đáp án**: mỗi học sinh một cách xếp A/B/C/D. Câu Đúng/Sai và câu có đáp án kiểu "Tất cả các ý trên" giữ nguyên thứ tự.
 - **Ghi lại việc rời màn hình**: đếm số lần và thời gian chuyển tab / mở ứng dụng khác khi đang làm câu hỏi.
+- **Hạn chế chụp màn hình**: tên học sinh và mã phòng được in mờ khắp màn hình câu hỏi (ảnh chụp, kể cả cắt một phần, vẫn truy ra người chụp); nội dung tự ẩn khi cửa sổ mất focus hoặc khi bấm phím chụp/in (PrintScreen, Win+Shift+S, Cmd+Shift+3/4/5, Ctrl+P); chặn in trang; số lần bấm phím chụp được ghi lại (cột 📷). **Trình duyệt không thể chặn hẳn việc chụp ảnh**: chụp bằng máy khác hoặc nút nguồn trên điện thoại không phát hiện được, nên đây là hạn chế và truy vết chứ không phải khóa tuyệt đối.
 
 Thứ tự được tính từ một hạt giống riêng của mỗi phòng và mã học sinh, nên nối lại mạng vẫn thấy đúng bố cục cũ, không tốn thêm bộ nhớ. Đáp án đúng vẫn chỉ gửi sau khi trả lời. Máy chủ còn đếm số câu đúng trong dưới 1 giây. Các tín hiệu hiện ở bảng theo dõi và báo cáo, chỉ để tham khảo, không trừ điểm. Hạn chế: không phát hiện được thiết bị thứ hai hay chụp màn hình; nếu muốn chắc hơn, kết hợp khóa phòng và giám sát trong lớp. Kiểm thử: `node scripts/shuffletest.mjs` (cần `npm run dev`).
 
@@ -157,7 +162,7 @@ Thứ tự được tính từ một hạt giống riêng của mỗi phòng và
 1. Để `update.bat` trong thư mục dự án (cùng chỗ với `package.json`).
 2. Tải `quiz-game-update.zip` mới vào thư mục Downloads.
 3. Bấm đúp `update.bat` (hoặc kéo thả file zip lên `update.bat`).
-4. Script tự: sao lưu bản cũ vào `.backup\<ngày-giờ>`, ghi đè mã nguồn mới, `npm install`, kiểm tra kiểu (typecheck), rồi hỏi: chạy thử / đưa lên web rồi GitHub / chỉ đưa lên web / xong. Lựa chọn GitHub gọi `push-github.bat` (dùng `COMMIT_MSG.txt` làm commit message); `push-github.bat` vẫn chạy riêng được.
+4. Script tự: sao lưu bản cũ vào `.backup\<ngày-giờ>`, ghi đè mã nguồn mới, `npm install`, kiểm tra kiểu (typecheck), rồi hỏi: chạy thử / đưa lên web rồi GitHub / chỉ đưa lên web / xong. Sau khi đưa lên web (và GitHub) thành công, file zip đã dùng trong thư mục Downloads được tự xóa. Lựa chọn GitHub gọi `push-github.bat` (dùng `COMMIT_MSG.txt` làm commit message); `push-github.bat` vẫn chạy riêng được.
 
 Script **không** ghi đè `wrangler.jsonc`, `.dev.vars` và chính `update.bat`.
 

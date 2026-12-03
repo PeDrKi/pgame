@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { api } from "./api";
 import { Icon } from "./icons";
-import { importQuiz, sampleCsvBlob, SAMPLE_CSV, MAX_QUESTIONS } from "./quizImport";
+import { importQuiz, sampleCsvBlob, SAMPLE_CSV, SAMPLE_MATH_CSV, MAX_QUESTIONS } from "./quizImport";
 import { DropZone } from "./DropZone";
 import { readQuizFile, titleFromFileName } from "./fileRead";
+import { Rich } from "./Math";
 
 /** Đề đang soạn. `base` là nội dung lần lưu gần nhất, để biết có thay đổi chưa lưu hay không. */
 export interface EditorState { id: string | null; title: string; category: string; text: string; fileName: string; base: string }
@@ -128,6 +129,7 @@ export function Editor({ hostKey, categories, state, setState, onClose, onCreate
         </label>
         <div className="row">
           <button className="btn sm" onClick={() => patch({ text: SAMPLE_CSV, fileName: "" })}>Dùng đề mẫu</button>
+          <button className="btn sm" onClick={() => patch({ text: SAMPLE_MATH_CSV, fileName: "" })} title="Đề mẫu có phân số, căn, lũy thừa...">Đề mẫu có công thức</button>
           {text.trim() ? <button className="btn sm ghost" onClick={() => patch({ text: "", fileName: "" })}>Xóa nội dung</button> : null}
         </div>
 
@@ -157,9 +159,9 @@ export function Editor({ hostKey, categories, state, setState, onClose, onCreate
             <ol className="preview">
               {report.questions.map((q, i) => (
                 <li key={i}>
-                  <strong>{q.prompt}</strong>
+                  <strong><Rich text={q.prompt} /></strong>
                   <div className="muted">
-                    {q.options.map((o) => `${o.id.toUpperCase()}. ${o.text}`).join(" · ")} — đúng: {q.correct.map((c) => c.toUpperCase()).join(", ")} —{" "}
+                    {q.options.map((o, k) => <span key={o.id}>{k ? " · " : ""}{o.id.toUpperCase()}. <Rich text={o.text} /></span>)} — đúng: {q.correct.map((c) => c.toUpperCase()).join(", ")} —{" "}
                     {q.timeLimitSec === null ? "không giới hạn" : `${q.timeLimitSec} giây`} — {q.points} điểm
                   </div>
                 </li>
@@ -178,6 +180,7 @@ export function Editor({ hostKey, categories, state, setState, onClose, onCreate
             <li><code>time</code>: số giây <strong>từ 10 trở lên</strong> (mặc định 20), hoặc <code>không giới hạn</code>.</li>
             <li><code>points</code>: điểm cơ bản 0–200 (mặc định 100). Mỗi câu đúng = điểm cơ bản + thưởng thời gian (tối đa +50% điểm cơ bản) + thưởng chuỗi đúng (+10 mỗi câu liên tiếp, tối đa +50).</li>
             <li>Tiêu đề cột tiếng Việt cũng được: <code>Đề bài, A, B, C, D, Đáp án đúng, Thời gian, Điểm, Giải thích</code>.</li>
+            <li><strong>Công thức toán</strong>: viết kiểu LaTeX giữa hai dấu <code>$</code>, dùng được trong đề bài, đáp án và giải thích. Ví dụ <code>$\frac{"{"}1{"}"}{"{"}2{"}"}$</code>, <code>$x^2+1$</code>, <code>$\sqrt{"{"}x{"}"}$</code>. Công thức riêng dòng: <code>$$...$$</code>. Muốn in đúng dấu đô la thì viết <code>\$</code>. Nếu viết file CSV bằng tay và công thức có dấu phẩy thì đặt cả ô trong dấu nháy kép; dùng Excel (.xlsx) thì không cần.</li>
             <li>Dùng thẳng file <strong>.xlsx</strong> (chỉ đọc sheet đầu tiên) hoặc CSV. CSV: dấu phân cách <code>,</code> hoặc <code>;</code> đều được nhận. Google Sheets: <em>File → Tải xuống → .xlsx</em>.</li>
           </ul>
         </details>

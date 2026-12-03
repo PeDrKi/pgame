@@ -148,3 +148,15 @@ describe("questionsToCsv: xuất rồi nhập lại ra đúng đề cũ", () => 
     expect(r.questions[0].options).toEqual(q[0].options);
   });
 });
+
+describe("đề mẫu có công thức", () => {
+  it("đọc được hết và giữ nguyên ký hiệu LaTeX", async () => {
+    const { SAMPLE_MATH_CSV } = await import("./quizImport");
+    const r = importQuiz(SAMPLE_MATH_CSV);
+    expect(r.errors).toEqual([]);
+    expect(r.questions).toHaveLength(7);
+    expect(r.questions[0].prompt).toBe("Giá trị của $\\frac{1}{2} + \\frac{1}{3}$ là:");
+    expect(r.questions[0].options[1].text).toBe("$\\frac{5}{6}$");
+    expect(r.questions[3].correct).toEqual(["a", "b"]);
+  });
+});

@@ -158,10 +158,10 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
 }
 
 /** Tín hiệu chống gian lận lưu trong cột flags: away = [số lần rời màn hình, tổng giây, các câu (từ 0)], fast = số câu đúng quá nhanh. */
-function parseFlags(raw: string | undefined): { awayCount: number; awaySec: number; awayQs: number[]; fastCount: number } {
-  let f: { away?: [number, number, number[]]; fast?: number } = {};
+function parseFlags(raw: string | undefined): { awayCount: number; awaySec: number; awayQs: number[]; fastCount: number; shotCount: number } {
+  let f: { away?: [number, number, number[]]; fast?: number; shot?: number } = {};
   try { f = JSON.parse(raw || "{}"); } catch { /* bỏ qua */ }
-  return { awayCount: f.away?.[0] ?? 0, awaySec: f.away?.[1] ?? 0, awayQs: (f.away?.[2] ?? []).map((i) => i + 1), fastCount: f.fast ?? 0 };
+  return { awayCount: f.away?.[0] ?? 0, awaySec: f.away?.[1] ?? 0, awayQs: (f.away?.[2] ?? []).map((i) => i + 1), fastCount: f.fast ?? 0, shotCount: f.shot ?? 0 };
 }
 
 interface StoredAnswer { r: string[]; c: number; ms: number; p: number }
@@ -196,7 +196,7 @@ export function buildReport(ses: Record<string, unknown>, rows: { nickname: stri
     session: {
       id: ses.id, title: ses.title, pin: ses.pin, startedAt: ses.started_at, finishedAt: ses.finished_at,
       playedCount: played, questionCount: ses.question_count, playerCount: players.length,
-      mode: settings.mode ?? "live", shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway, autoNext: Number(settings.autoNext) || 0,
+      mode: settings.mode ?? "live", shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway, shield: !!settings.shield, autoNext: Number(settings.autoNext) || 0,
     },
     players: players.map((p) => ({
       rank: p.rank, nickname: p.nickname, score: p.score, timeSec: Math.round(p.time_ms / 100) / 10, correctCount: p.correct_count, bestStreak: p.best_streak,

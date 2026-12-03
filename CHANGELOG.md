@@ -5,6 +5,9 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 ## 2026-12-03
 
 ### Thêm
+- **Công thức toán** trong đề bài, đáp án và giải thích: viết kiểu LaTeX giữa hai dấu `$` (`$\frac{1}{2}$`, `$x^2$`, `$\sqrt{x}$`), `$$...$$` cho công thức riêng dòng, `\$` để in dấu đô la. Hiện ở học sinh, giảng viên, xem trước khi soạn, bảng theo dõi và báo cáo. Thư viện KaTeX chỉ tải khi đề có công thức. Có nút "Đề mẫu có công thức" và `templates/mau-de-cong-thuc.csv`. Hình ảnh sẽ làm sau.
+- **Hạn chế chụp màn hình** (mục thứ 4 trong "Chống gian lận", mặc định bật): tên học sinh và mã phòng in mờ khắp màn hình câu hỏi; nội dung tự ẩn khi mất focus hoặc khi bấm phím chụp/in (PrintScreen, Win+Shift+S, Cmd+Shift+3/4/5, Ctrl+P); chặn in trang; ghi số lần bấm phím chụp (cột 📷 trên bảng theo dõi, cột "Chụp ảnh" trong báo cáo và CSV; báo cáo tô nổi người có bấm phím chụp). Không chặn được chụp bằng máy khác hoặc nút nguồn điện thoại.
+- `update.bat` tự xóa file zip đã dùng trong thư mục Downloads sau khi đưa lên web (và GitHub nếu chọn 2) thành công.
 - **Tự chuyển câu (chế độ học sinh tự làm)**: mục đầu tiên trong "Cài đặt cho học sinh tự làm" khi tạo phòng, chọn Tắt hoặc 1–10 giây. Sau khi có kết quả, nút "Câu tiếp" đếm ngược rồi tự chuyển; học sinh vẫn bấm sớm hoặc bấm "Dừng tự chuyển câu" để đọc giải thích. Báo cáo ghi cấu hình này.
 - **Đảo thứ tự câu hỏi**: chế độ tự làm, mỗi học sinh một thứ tự riêng (bạn bên cạnh không cùng câu); chế độ cả lớp, cả lớp thấy một thứ tự mới mỗi buổi. Thứ tự cố định theo từng học sinh nên nối lại mạng vẫn thấy đúng câu cũ.
 - **Đảo thứ tự đáp án** riêng từng học sinh (A/B/C/D xếp khác nhau). Giữ nguyên thứ tự với câu Đúng/Sai (2 đáp án) và câu có đáp án kiểu "Tất cả các ý trên", "A và B", "Cả hai"... để đề vẫn đúng nghĩa. Giáo viên luôn thấy thứ tự gốc.
@@ -16,6 +19,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - `scripts/shuffletest.mjs` kiểm thử đảo câu/đáp án và cảnh báo (cả hai chế độ).
 
 ### Thay đổi
+- Sửa `update.bat`: phần menu cuối bị lặp đoạn thừa nên sau khi đưa lên web file còn tự chạy `npm run dev`; đã viết lại phần này. Cần chép tay bản `update.bat` mới (file này không tự ghi đè được chính nó).
 - Đổi cách gọi "giáo viên" thành "giảng viên" trên toàn bộ giao diện, thông báo và tài liệu (mã nguồn, README, file mẫu).
 - Chữ cái và màu A/B/C/D theo vị trí hiển thị; mã đáp án bên trong không đổi nên chấm điểm và báo cáo (theo thứ tự câu gốc) không bị ảnh hưởng.
 - `update.bat` có thêm lựa chọn đưa lên web rồi đưa lên GitHub (gọi `push-github.bat`) trong một lần chạy; nếu đưa lên web lỗi thì không đẩy GitHub. `update.bat` không tự ghi đè được chính nó nên lần này cần chép tay bản mới.

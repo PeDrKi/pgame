@@ -1,26 +1,27 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Icon } from "./icons";
+import { Rich } from "./Math";
 
 interface SessionRow { id: string; title: string; pin: string; finished_at: number; played_count: number; question_count: number; player_count: number; avg_score: number | null }
 interface Answer { r: string[]; c: number; ms: number; p: number }
 interface Report {
-  session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number };
-  players: { rank: number; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; awayCount?: number; awaySec?: number; awayQs?: number[]; fastCount?: number; answers: (Answer | null)[] }[];
+  session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; shield?: boolean; autoNext?: number };
+  players: { rank: number; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; awayCount?: number; awaySec?: number; awayQs?: number[]; fastCount?: number; shotCount?: number; answers: (Answer | null)[] }[];
   questions: { position: number; prompt: string; options: { id: string; text: string }[]; correct: string[]; answered: number; unanswered: number; correctCount: number; pctCorrect: number; avgSec: number | null; optionCounts: Record<string, number> }[];
 }
 
 const fmt = (t: number) => new Date(t).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 const medal = (r: number) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : String(r));
-/** Có tín hiệu đáng xem lại: rời màn hình từ 3 lần, hoặc từ 3 câu đúng trong dưới 1 giây. Chỉ là gợi ý, không phải bằng chứng. */
-const suspect = (p: { awayCount?: number; fastCount?: number }) => (p.awayCount ?? 0) >= 3 || (p.fastCount ?? 0) >= 3;
+/** Có tín hiệu đáng xem lại: rời màn hình từ 3 lần, từ 3 câu đúng trong dưới 1 giây, hoặc có bấm phím chụp màn hình. Chỉ là gợi ý, không phải bằng chứng. */
+const suspect = (p: { awayCount?: number; fastCount?: number; shotCount?: number }) => (p.awayCount ?? 0) >= 3 || (p.fastCount ?? 0) >= 3 || (p.shotCount ?? 0) >= 1;
 const cell = (v: string | number) => { const s = String(v); return /[",;\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 /** CSV mở được trong Excel (có BOM): mỗi người một dòng, mỗi câu một cột (đáp án đã chọn, đúng/sai). */
 export function reportToCsv(r: Report): string {
-  const head = ["Hạng", "Biệt danh", "Điểm", "Tổng thời gian (giây)", "Số câu đúng", "Chuỗi đúng dài nhất", "Số lần rời màn hình", "Tổng giây rời màn hình", "Số câu đúng dưới 1 giây", ...r.questions.map((q) => `Câu ${q.position + 1}`)];
+  const head = ["Hạng", "Biệt danh", "Điểm", "Tổng thời gian (giây)", "Số câu đúng", "Chuỗi đúng dài nhất", "Số lần rời màn hình", "Tổng giây rời màn hình", "Số câu đúng dưới 1 giây", "Số lần bấm phím chụp màn hình", ...r.questions.map((q) => `Câu ${q.position + 1}`)];
   const rows = r.players.map((p) => [
-    p.rank, p.nickname, p.score, p.timeSec, p.correctCount, p.bestStreak, p.awayCount ?? 0, p.awaySec ?? 0, p.fastCount ?? 0,
+    p.rank, p.nickname, p.score, p.timeSec, p.correctCount, p.bestStreak, p.awayCount ?? 0, p.awaySec ?? 0, p.fastCount ?? 0, p.shotCount ?? 0,
     ...r.questions.map((q) => { const a = p.answers[q.position]; return a ? `${a.r.map((x) => x.toUpperCase()).join("|")} (${a.c ? "đúng" : "sai"}, ${a.p}đ)` : "không trả lời"; }),
   ]);
   return "﻿" + [head, ...rows].map((x) => x.map(cell).join(",")).join("\r\n") + "\r\n";
@@ -84,11 +85,12 @@ export function Reports(props: { hostKey: string }) {
           <div className="stat"><div className="stat-n">{avg}</div><div className="muted">điểm trung bình</div></div>
           <div className="stat"><div className="stat-n">{pct}%</div><div className="muted">tỉ lệ đúng chung</div></div>
         </div>
-        {s.shuffleQuestions || s.shuffleOptions || s.trackAway || s.autoNext ? (
+        {s.shuffleQuestions || s.shuffleOptions || s.trackAway || s.shield || s.autoNext ? (
           <div className="chips">
             {s.shuffleQuestions ? <span className="chip">Đã đảo câu hỏi</span> : null}
             {s.shuffleOptions ? <span className="chip">Đã đảo đáp án</span> : null}
             {s.trackAway ? <span className="chip">Có theo dõi rời màn hình</span> : null}
+            {s.shield ? <span className="chip">Có hạn chế chụp màn hình</span> : null}
             {s.autoNext ? <span className="chip">Tự chuyển câu sau {s.autoNext} giây</span> : null}
           </div>
         ) : null}
@@ -102,13 +104,14 @@ export function Reports(props: { hostKey: string }) {
         <section className="panel" style={{ overflowX: "auto" }}>
           <div className="panel-head"><h2>Bảng điểm</h2><span className="muted">Xếp theo điểm, bằng điểm thì ai nhanh hơn xếp trên</span></div>
           <table className="table">
-            <thead><tr><th>Hạng</th><th>Biệt danh</th><th className="num">Điểm</th><th className="num">Thời gian</th><th className="num">Đúng</th><th className="num">Bỏ qua</th>{s.trackAway ? <th className="num" title="Số lần rời màn hình làm bài (tổng thời gian)">Rời màn hình</th> : null}<th className="num" title="Số câu trả lời đúng trong dưới 1 giây">Quá nhanh</th></tr></thead>
+            <thead><tr><th>Hạng</th><th>Biệt danh</th><th className="num">Điểm</th><th className="num">Thời gian</th><th className="num">Đúng</th><th className="num">Bỏ qua</th>{s.trackAway ? <th className="num" title="Số lần rời màn hình làm bài (tổng thời gian)">Rời màn hình</th> : null}<th className="num" title="Số câu trả lời đúng trong dưới 1 giây">Quá nhanh</th>{s.shield ? <th className="num" title="Số lần bấm phím chụp màn hình hoặc in trang khi xem câu hỏi">Chụp ảnh</th> : null}</tr></thead>
             <tbody>
               {open.players.map((p) => (
                 <tr key={p.rank + p.nickname} className={suspect(p) ? "suspect" : ""}>
                   <td className="rank">{medal(p.rank)}</td><td><strong>{p.nickname}</strong></td><td className="num">{p.score}</td><td className="num">{p.timeSec} giây</td><td className="num">{p.correctCount}/{s.playedCount}</td><td className="num">{p.unanswered}</td>
                   {s.trackAway ? <td className="num">{p.awayCount ? <span className={(p.awayCount ?? 0) >= 3 ? "flag" : ""} title={`Ở các câu: ${(p.awayQs ?? []).join(", ")}`}>{p.awayCount} lần ({p.awaySec} giây)</span> : "–"}</td> : null}
                   <td className="num">{p.fastCount ? <span className={(p.fastCount ?? 0) >= 3 ? "flag" : ""}>{p.fastCount}</span> : "–"}</td>
+                  {s.shield ? <td className="num">{p.shotCount ? <span className="flag">{p.shotCount}</span> : "–"}</td> : null}
                 </tr>
               ))}
             </tbody>
@@ -120,7 +123,7 @@ export function Reports(props: { hostKey: string }) {
           <ol className="qreport">
             {open.questions.map((x) => (
               <li key={x.position}>
-                <strong>{x.prompt}</strong>
+                <strong><Rich text={x.prompt} /></strong>
                 <div className="bar" aria-label={`${x.pctCorrect}% đúng`}><span className={x.pctCorrect < 50 ? "low" : ""} style={{ width: `${x.pctCorrect}%` }} /></div>
                 <div className="muted">
                   {x.pctCorrect}% đúng ({x.correctCount}/{x.answered + x.unanswered}) · {x.unanswered} không trả lời{x.avgSec !== null ? ` · trung bình ${x.avgSec} giây` : ""}
@@ -128,7 +131,7 @@ export function Reports(props: { hostKey: string }) {
                 <div className="optcounts">
                   {x.options.map((o) => (
                     <span key={o.id} className={x.correct.includes(o.id) ? "ok" : ""}>
-                      {o.id.toUpperCase()}. {o.text}: {x.optionCounts[o.id] ?? 0}{x.correct.includes(o.id) ? " ✓" : ""}
+                      {o.id.toUpperCase()}. <Rich text={o.text} />: {x.optionCounts[o.id] ?? 0}{x.correct.includes(o.id) ? " ✓" : ""}
                     </span>
                   ))}
                 </div>

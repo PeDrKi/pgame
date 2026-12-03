@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Rich } from "./Math";
 
 export interface PublicQuestion {
   pos: number;
@@ -121,7 +122,7 @@ export function Options(props: {
             aria-pressed={selected.includes(o.id)}
           >
             {st.shape ? <span className="shape" aria-hidden>{st.shape}</span> : null}
-            <span>{o.text}</span>
+            <span><Rich text={o.text} /></span>
             {reveal ? (
               <>
                 <span className="count">{reveal.stats[o.id] ?? 0}</span>

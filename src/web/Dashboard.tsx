@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Rich } from "./Math";
 
 export interface DashRow {
   id: string;
@@ -13,6 +14,7 @@ export interface DashRow {
   away: number; // số lần rời màn hình làm bài
   awaySec: number;
   fast: number; // số câu đúng trong dưới 1 giây
+  shots: number; // số lần bấm phím chụp màn hình / in trang
   stage: "waiting" | "answering" | "review" | "done";
 }
 export interface Dash {
@@ -102,6 +104,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
                 <td>
                   {r.away ? <span className="flag" title={`Rời màn hình làm bài ${r.away} lần, tổng ${r.awaySec} giây`}>⚠ rời {r.away}</span> : null}
                   {r.fast >= 3 ? <span className="flag" title={`${r.fast} câu đúng trong dưới 1 giây`}>⚡ {r.fast}</span> : null}
+                  {r.shots ? <span className="flag" title={`${r.shots} lần bấm phím chụp màn hình / in trang`}>📷 {r.shots}</span> : null}
                 </td>
                 <td><button className="x" aria-label={`Loại ${r.nick}`} title={`Loại ${r.nick}`} disabled={!props.online} onClick={() => props.onKick(r)}>×</button></td>
               </tr>
@@ -118,7 +121,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
             const pct = q.answered ? Math.round((100 * q.correct) / q.answered) : 0;
             return (
               <li key={i}>
-                <span className="clip">{props.prompts[i] ?? `Câu ${i + 1}`}</span>
+                <span className="clip">{props.prompts[i] ? <Rich text={props.prompts[i]} /> : `Câu ${i + 1}`}</span>
                 <div className="pbar" aria-label={`${pct}% đúng`}><i className={q.answered >= 3 && pct < 50 ? "bad" : ""} style={{ width: `${pct}%` }} /></div>
                 <div className="muted">{q.answered ? `${pct}% đúng (${q.correct}/${q.answered} người đã làm)` : "chưa ai làm"}</div>
               </li>

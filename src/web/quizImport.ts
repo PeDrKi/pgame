@@ -210,6 +210,17 @@ multi,Những số nào là số nguyên tố?,2,4,7,9,a|c,20,100,2 và 7 chỉ 
 single,2 + 3 x 4 bằng bao nhiêu?,14,20,24,,a,20,150,Nhân trước cộng sau. Câu này có điểm cơ bản cao hơn.
 `;
 
+/** Đề mẫu có công thức toán: viết công thức giữa hai dấu $ (kiểu LaTeX); muốn in đúng dấu đô la thì viết \$. */
+export const SAMPLE_MATH_CSV = `type,prompt,a,b,c,d,correct,time,points,explanation
+single,Giá trị của $\\frac{1}{2} + \\frac{1}{3}$ là:,$\\frac{2}{5}$,$\\frac{5}{6}$,$\\frac{1}{5}$,$\\frac{3}{6}$,b,30,100,Quy đồng: $\\frac{3}{6} + \\frac{2}{6} = \\frac{5}{6}$.
+single,Nghiệm của phương trình $x^2 - 5x + 6 = 0$ là:,$x=1$ hoặc $x=6$,$x=2$ hoặc $x=3$,$x=-2$ hoặc $x=-3$,$x=2$ hoặc $x=-3$,b,40,100,Phân tích thành $(x-2)(x-3)=0$.
+single,Đạo hàm của $f(x)=x^3$ là:,$3x^2$,$x^2$,$3x$,$x^3$,a,20,100,Công thức $(x^n)'=nx^{n-1}$.
+multi,Những số nào là nghiệm của $x^2=4$?,$2$,$-2$,$4$,$0$,a|b,25,100,Vì $2^2=(-2)^2=4$.
+single,Giá trị của $\\sqrt{49}$ bằng:,$7$,$-7$,$\\pm 7$,,a,15,100,Căn bậc hai số học của $49$ là $7$.
+single,Diện tích hình tròn bán kính $r$ là:,$\\pi r^2$,$2\\pi r$,$\\pi r$,$\\frac{1}{2}\\pi r^2$,a,20,100,Công thức $S=\\pi r^2$.
+single,Giá \\$10 giảm $20\\%$ thì còn bao nhiêu đô la?,\\$8,\\$12,\\$2,,a,20,100,Giảm $20\\%$ của 10 là 2 nên còn 8. Viết \\$ để in dấu đô la.
+`;
+
 /** File mẫu có BOM UTF-8 để Excel mở đúng tiếng Việt. */
 export function sampleCsvBlob(): Blob {
   return new Blob(["\uFEFF" + SAMPLE_CSV.replace(/\n/g, "\r\n")], { type: "text/csv;charset=utf-8" });

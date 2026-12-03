@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { openSocket, type Msg } from "./lib";
 import { Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
+import { Rich } from "./Math";
+import { ShotShield } from "./ShotShield";
 
 type Phase = "join" | "resume" | "wait" | "question" | "answered" | "reveal" | "done" | "final" | "out";
 /** Trạng thái gửi đáp án: đang gửi (chưa có xác nhận từ server) / đã gửi / quá giờ nên không được tính. */
@@ -65,6 +67,7 @@ export function Player({ pin }: { pin: string }) {
   const [podium, setPodium] = useState<{ nick: string; score: number }[]>([]);
   const [score, setScore] = useState(0);
   const [self, setSelf] = useState(false); // chế độ tự làm bài: học sinh tự bấm "Câu tiếp"
+  const [shield, setShield] = useState(false); // giảng viên bật hạn chế chụp màn hình
   const [autoNext, setAutoNext] = useState(0); // giảng viên bật tự chuyển câu: số giây (0 = tắt)
   const [autoLeft, setAutoLeft] = useState<number | null>(null); // số giây còn lại trước khi tự chuyển
   const [autoStop, setAutoStop] = useState(false); // học sinh bấm "Dừng" ở câu này
@@ -124,6 +127,7 @@ export function Player({ pin }: { pin: string }) {
         switch (m.type) {
           case "joined":
             setTrack(!!m.track);
+            setShield(!!m.shield);
             setAutoNext(Number(m.autoNext) || 0);
             markJoined(m.nickname);
             setPhase("wait");
@@ -131,6 +135,7 @@ export function Player({ pin }: { pin: string }) {
           case "rejoined": {
             markJoined(m.nickname);
             setTrack(!!m.track);
+            setShield(!!m.shield);
             setAutoNext(Number(m.autoNext) || 0);
             flushAway();
             setScore(m.score);
@@ -389,6 +394,7 @@ export function Player({ pin }: { pin: string }) {
 
   return (
     <main className="screen">
+      <ShotShield nick={me || nick} pin={pin} active={shield && (inQuestion || phase === "reveal")} onShot={() => sock.current?.send({ type: "shot" })} />
       {!connected ? (
         <div className="offline" role="status">
           Mất kết nối, đang tự nối lại. Đáp án bạn bấm vẫn được giữ và sẽ gửi khi có mạng.
@@ -414,7 +420,7 @@ export function Player({ pin }: { pin: string }) {
           </div>
           {track && awayNote ? <p className="warn" role="alert">Bạn vừa rời khỏi màn hình làm bài. Việc này đã được ghi lại và giảng viên sẽ thấy.</p> : null}
           <div className="nocopy" onContextMenu={(e) => e.preventDefault()} onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
-          <h2 className="prompt" style={{ fontSize: 24 }}>{q.prompt}</h2>
+          <h2 className="prompt" style={{ fontSize: 24 }}><Rich text={q.prompt} /></h2>
 
           {q.qtype === "multi" ? (
             <>
@@ -432,6 +438,7 @@ export function Player({ pin }: { pin: string }) {
           )}
           </div>
           {track && phase === "question" ? <p className="muted small" style={{ textAlign: "center" }}>Hãy ở lại màn hình này khi làm bài: việc rời đi sẽ được ghi lại cho giảng viên.</p> : null}
+          {shield && phase === "question" ? <p className="muted small" style={{ textAlign: "center" }}>Bài có hạn chế chụp màn hình: tên bạn được in mờ trên màn hình và việc chụp ảnh được ghi lại.</p> : null}
 
           {phase === "answered" && sendState === "sending" && (
             <p className={connected ? "muted" : "warn"} role="status">
@@ -474,12 +481,12 @@ export function Player({ pin }: { pin: string }) {
                 .map(({ o, i }) => (
                   <div className="ok" key={o.id}>
                     <span className="shape" style={{ background: styleAt(i).color }} aria-hidden>{styleAt(i).shape}</span>
-                    <span>{o.text}</span>
+                    <span><Rich text={o.text} /></span>
                   </div>
                 ))}
             </div>
           ) : null}
-          {rev?.explanation ? <div className="card">{rev.explanation}</div> : null}
+          {rev?.explanation ? <div className="card"><Rich text={rev.explanation} /></div> : null}
           {self ? (
             <div style={{ textAlign: "center", display: "grid", gap: 8 }}>
               <button className="btn primary" disabled={advancing} onClick={goNext}>

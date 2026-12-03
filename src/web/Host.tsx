@@ -8,6 +8,7 @@ import { blankEditor, type EditorState } from "./Editor";
 import { Icon, type IconName } from "./icons";
 import { Dashboard, type Dash, type DashRow } from "./Dashboard";
 import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion, type RevealInfo } from "./ui";
+import { Rich } from "./Math";
 
 const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
@@ -150,7 +151,7 @@ export function Host() {
 type Tab = "create" | "library" | "reports";
 const TABS: readonly (readonly [Tab, string, IconName])[] = [["create", "Tạo phòng", "play"], ["library", "Kho bộ đề", "book"], ["reports", "Báo cáo", "chart"]];
 
-interface RosterPlayer { id: string; nick: string; connected: boolean; answered: boolean; away?: number; fast?: number }
+interface RosterPlayer { id: string; nick: string; connected: boolean; answered: boolean; away?: number; fast?: number; shots?: number }
 
 /** Danh sách người chơi của host, có nút loại. Ở phòng chờ hiện dạng thẻ tên; khi đang chơi hiện thêm trạng thái đã trả lời. */
 function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick: (p: RosterPlayer) => void }) {
@@ -165,6 +166,7 @@ function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick:
             {p.connected ? "" : " (mất kết nối)"}
             {p.away ? <span className="flag" title={`Đã rời màn hình làm bài ${p.away} lần`}>⚠ rời {p.away}</span> : null}
             {p.fast && p.fast >= 3 ? <span className="flag" title={`${p.fast} câu đúng trong dưới 1 giây`}>⚡ {p.fast}</span> : null}
+            {p.shots ? <span className="flag" title={`${p.shots} lần bấm phím chụp màn hình / in trang`}>📷 {p.shots}</span> : null}
           </span>
           <button className="x" aria-label={`Loại ${p.nick}`} title={`Loại ${p.nick}`} onClick={() => props.onKick(p)}>×</button>
         </li>
@@ -192,6 +194,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const [shuffleO, setShuffleO] = useState(false);
   const [shuffleQ, setShuffleQ] = useState(false);
   const [track, setTrack] = useState(false);
+  const [shield, setShield] = useState(false);
   const [dash, setDash] = useState<Dash | null>(null);
   const [prompts, setPrompts] = useState<string[]>([]);
 
@@ -216,6 +219,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             setShuffleO(!!m.shuffleO);
             setShuffleQ(!!m.shuffleQ);
             setTrack(!!m.track);
+            setShield(!!m.shield);
             if (Array.isArray(m.prompts)) setPrompts(m.prompts);
             if (m.status === "lobby") setStage("lobby");
             else if (m.status === "running") setStage("running");
@@ -296,9 +300,9 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
               <button className="btn primary" disabled={count === 0 || !online} onClick={() => send("start")}>{mode === "self" ? "Bắt đầu làm bài" : "Bắt đầu"}</button>
             </div>
           </div>
-          {shuffleQ || shuffleO || track ? (
+          {shuffleQ || shuffleO || track || shield ? (
             <p className="muted small">
-              Chống gian lận đang bật: {[shuffleQ ? (mode === "self" ? "mỗi học sinh một thứ tự câu hỏi" : "đảo thứ tự câu hỏi") : "", shuffleO ? "đảo thứ tự đáp án riêng từng học sinh" : "", track ? "ghi lại việc rời màn hình" : ""].filter(Boolean).join(", ")}.
+              Chống gian lận đang bật: {[shuffleQ ? (mode === "self" ? "mỗi học sinh một thứ tự câu hỏi" : "đảo thứ tự câu hỏi") : "", shuffleO ? "đảo thứ tự đáp án riêng từng học sinh" : "", track ? "ghi lại việc rời màn hình" : "", shield ? "hạn chế chụp màn hình" : ""].filter(Boolean).join(", ")}.
             </p>
           ) : null}
           <div className="card">
@@ -316,9 +320,9 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             </button>
             <span className="muted">Học sinh vào muộn vẫn làm được từ câu 1 nếu phòng đang mở.</span>
           </div>
-          {shuffleQ || shuffleO || track ? (
+          {shuffleQ || shuffleO || track || shield ? (
             <p className="muted small">
-              Chống gian lận đang bật: {[shuffleQ ? "mỗi học sinh một thứ tự câu hỏi" : "", shuffleO ? "đảo thứ tự đáp án" : "", track ? "ghi lại việc rời màn hình (cột ⚠)" : ""].filter(Boolean).join(", ")}.
+              Chống gian lận đang bật: {[shuffleQ ? "mỗi học sinh một thứ tự câu hỏi" : "", shuffleO ? "đảo thứ tự đáp án" : "", track ? "ghi lại việc rời màn hình (cột ⚠)" : "", shield ? "hạn chế chụp màn hình (📷)" : ""].filter(Boolean).join(", ")}.
             </p>
           ) : null}
           {dash ? <Dashboard d={dash} prompts={prompts} online={online} onKick={kickRow} /> : <p className="muted">Đang tải bảng theo dõi…</p>}
@@ -331,7 +335,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <span className="muted">Câu {q.pos + 1}/{q.total}</span>
             <Timer q={q} />
           </div>
-          <h2 className="prompt">{q.prompt}</h2>
+          <h2 className="prompt"><Rich text={q.prompt} /></h2>
           {q.qtype === "multi" ? <p className="muted">Câu có nhiều đáp án đúng: học sinh chọn tất cả rồi bấm Gửi.</p> : null}
           {shuffleO ? <p className="muted small">Mỗi học sinh thấy thứ tự đáp án khác nhau: hãy đọc nội dung đáp án, đừng đọc theo chữ cái A/B/C/D.</p> : null}
           <Options options={q.options} />
@@ -361,10 +365,10 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <span className="muted">Câu {q.pos + 1}/{q.total}</span>
             <button className="btn primary" disabled={!online} onClick={() => send("next", { pos: qpos })}>{q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp"}</button>
           </div>
-          <h2 className="prompt">{q.prompt}</h2>
+          <h2 className="prompt"><Rich text={q.prompt} /></h2>
           <Options options={q.options} reveal={{ correct: rev.correct, stats: rev.stats }} />
           {shuffleO ? <p className="muted small">Chữ cái ở đây là thứ tự trong đề gốc; học sinh thấy thứ tự khác nhau, hãy nói theo nội dung đáp án.</p> : null}
-          {rev.explanation ? <div className="card">{rev.explanation}</div> : null}
+          {rev.explanation ? <div className="card"><Rich text={rev.explanation} /></div> : null}
           <h3>Top 5</h3>
           <Leaderboard rows={rev.top5 ?? []} />
           <details>

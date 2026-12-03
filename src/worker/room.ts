@@ -35,6 +35,7 @@ interface PlayerState {
   awayMs?: number; // tổng thời gian rời màn hình
   awayQs?: number[]; // các câu (số thứ tự trong đề) mà học sinh đã rời màn hình
   fast?: number; // số câu trả lời đúng nhanh hơn FAST_ANSWER_MS (do SERVER đo)
+  shots?: number; // số lần máy học sinh báo có phím chụp màn hình / in (chỉ để tham khảo)
 }
 
 interface AnswerRec {
@@ -74,6 +75,7 @@ interface RoomState {
   shuffleQ?: boolean; // đảo thứ tự câu hỏi (cả lớp cùng làm: một thứ tự chung cho cả phòng; tự làm: mỗi học sinh một thứ tự)
   shuffleO?: boolean; // đảo thứ tự đáp án riêng cho từng học sinh
   track?: boolean; // ghi lại việc rời màn hình làm bài
+  shield?: boolean; // hạn chế chụp màn hình: watermark tên, ẩn nội dung khi mất focus, bắt phím chụp ảnh
   autoNext?: number; // chế độ tự làm: tự chuyển câu sau N giây kể từ khi có kết quả (0 = tắt, 1–10)
   seed?: string; // hạt giống để đảo (cố định theo phòng nên học sinh nối lại vẫn thấy đúng thứ tự cũ)
   players: Record<string, PlayerState>;
@@ -144,7 +146,7 @@ export class Room extends DurableObject<Env> {
 
     if (url.pathname === "/init" && req.method === "POST") {
       if (this.s && this.s.status !== "finished") return new Response("pin in use", { status: 409 });
-      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number }; meta?: RoomMeta };
+      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number; shield?: boolean }; meta?: RoomMeta };
       let quiz = validateQuiz(body.quiz);
       if (!quiz) return new Response("invalid quiz", { status: 400 });
       const mode = body.settings?.mode === "self" ? "self" : "live";
@@ -162,6 +164,7 @@ export class Room extends DurableObject<Env> {
         shuffleQ,
         shuffleO: body.settings?.shuffleOptions === true,
         track: body.settings?.trackAway === true,
+        shield: body.settings?.shield === true,
         autoNext: mode === "self" ? Math.min(10, Math.max(0, Math.round(Number(body.settings?.autoNext) || 0))) : 0,
         seed,
         status: "lobby",
@@ -283,7 +286,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, autoNext: s.autoNext ?? 0 }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0 }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -369,6 +372,7 @@ export class Room extends DurableObject<Env> {
     const p = s.players[playerId];
     if (!p || p.kicked) return void ws.close(4000, "kicked");
     if (msg.type === "away") return this.onAway(p, msg);
+    if (msg.type === "shot") return this.onShot(p);
     if (s.mode === "self") return this.onSelfPlayer(ws, p, msg);
     if (msg.type !== "answer") return; // mọi tin khác từ học sinh bị bỏ qua
 
@@ -569,7 +573,7 @@ export class Room extends DurableObject<Env> {
           .prepare(
             "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
-          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, autoNext: s.autoNext ?? 0 }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
+          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0 }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
       ];
       // Nhiều người chơi trong một lệnh
       const rows = ranked.map((p, i) => {
@@ -581,6 +585,7 @@ export class Room extends DurableObject<Env> {
         const flags: Record<string, unknown> = {};
         if (p.awayN) flags.away = [p.awayN, Math.round((p.awayMs ?? 0) / 1000), [...(p.awayQs ?? [])].sort((a, b) => a - b)]; // [số lần, tổng giây, các câu]
         if (p.fast) flags.fast = p.fast;
+        if (p.shots) flags.shot = p.shots;
         return [p.id, m.sessionId, p.nick, p.score, i + 1, p.bestStreak, correctCount, JSON.stringify(answers), Math.round(p.timeMs ?? 0), JSON.stringify(flags)];
       });
       for (let i = 0; i < rows.length; i += 9) {
@@ -640,7 +645,7 @@ export class Room extends DurableObject<Env> {
     const online = new Set(this.connectedPlayerIds());
     const players = this.activePlayers()
       .sort((a, b) => a.nick.localeCompare(b.nick))
-      .map((p) => ({ id: p.id, nick: p.nick, connected: online.has(p.id), answered: this.answers.has(p.id), away: p.awayN ?? 0, fast: p.fast ?? 0 }));
+      .map((p) => ({ id: p.id, nick: p.nick, connected: online.has(p.id), answered: this.answers.has(p.id), away: p.awayN ?? 0, fast: p.fast ?? 0, shots: p.shots ?? 0 }));
     const text = JSON.stringify({
       type: "roster",
       players,
@@ -746,6 +751,7 @@ export class Room extends DurableObject<Env> {
       status: s.status,
       locked: s.locked,
       track: !!s.track,
+      shield: !!s.shield,
       autoNext: s.autoNext ?? 0,
       shuffleQ: !!s.shuffleQ,
       shuffleO: !!s.shuffleO,
@@ -793,6 +799,24 @@ export class Room extends DurableObject<Env> {
     p.awayMs = (p.awayMs ?? 0) + ms;
     const qs = (p.awayQs ??= []);
     if (!qs.includes(qi) && qs.length < 200) qs.push(qi);
+    if (s.mode === "self") {
+      await this.savePlayer(p);
+      this.markDashDirty();
+    } else {
+      await this.save();
+      this.sendRoster();
+    }
+  }
+
+  /** Máy học sinh báo vừa bấm phím chụp màn hình / in trang khi đang xem câu hỏi. Chỉ ghi nhận, không trừ điểm. */
+  private async onShot(p: PlayerState): Promise<void> {
+    const s = this.s!;
+    if (!s.shield) return;
+    if (s.mode === "self") {
+      if (s.status !== "running" || p.done || (p.pq ?? -1) < 0) return;
+    } else if (s.status !== "question" && s.status !== "reveal") return;
+    if ((p.shots ?? 0) >= 99) return;
+    p.shots = (p.shots ?? 0) + 1;
     if (s.mode === "self") {
       await this.savePlayer(p);
       this.markDashDirty();
@@ -1058,7 +1082,7 @@ export class Room extends DurableObject<Env> {
       });
       const i = p.pq ?? -1;
       const stage = p.done ? "done" : i < 0 ? "waiting" : this.settled(p) ? "review" : "answering";
-      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0 };
+      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0, shots: p.shots ?? 0 };
     });
     return { type: "dash", total, rows, perQ, finished: rows.filter((r) => r.stage === "done").length, count: rows.length, connected: rows.filter((r) => r.connected).length };
   }

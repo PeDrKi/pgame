@@ -153,6 +153,7 @@ async function doSelfStep(p, step, { fastMs = 300, q: given = null } = {}) {
     // một nửa lớp trả lời bằng nội dung đúng, nửa kia chọn sai
     players.forEach((p, i) => p.w.send(J({ type: "answer", pos: k, response: i % 2 === 0 ? correctIds(qs[i]) : [qs[i].options.find((o) => !isRightText(o.text) && !correctIds(qs[i]).includes(o.id)).id], clientMs: 500 })));
     await waitFor(host, (m) => m.type === "reveal" && m.pos === k);
+    await sleep(300); // tin "result" của từng học sinh có thể đến sau tin "reveal" của giảng viên vài chục mili giây
     check(players.every((p, i) => last(p.w, "result")?.correct === (i % 2 === 0)), `câu ${k}: chấm đúng/sai sau khi đảo bị sai`);
     if (k < quiz.length - 1) host.send(J({ type: "next", pos: k })); else host.send(J({ type: "next", pos: k }));
   }

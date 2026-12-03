@@ -88,8 +88,7 @@ if errorlevel 4 goto :done
 if errorlevel 3 goto :deploy
 if errorlevel 2 goto :deploygit
 if errorlevel 1 goto :dev
-
-:dev
+goto :done
 
 :dev
 call npm run dev
@@ -106,7 +105,7 @@ if errorlevel 1 goto :deployfail
 echo.
 echo Da dua len web xong.
 if defined PG_ALSO_GIT goto :gitonly
-goto :done
+goto :cleanup
 
 :gitonly
 echo.
@@ -114,23 +113,22 @@ echo Dang dua len GitHub...
 set "PG_NOPAUSE=1"
 call "%~dp0push-github.bat"
 if errorlevel 1 goto :gitfail
+goto :cleanup
+
+:cleanup
+rem Cap nhat thanh cong: xoa file zip da dung, chi khi no nam dung trong thu muc Downloads
+set "ZDIR="
+for %%F in ("%ZIP%") do set "ZDIR=%%~dpF"
+if /i not "%ZDIR%"=="%USERPROFILE%\Downloads\" goto :done
+del /f /q "%ZIP%" >nul 2>&1
+if exist "%ZIP%" goto :delfail
+echo.
+echo Da xoa file cap nhat trong Downloads.
 goto :done
 
-:done
-if errorlevel 2 goto :deploy
-if errorlevel 1 goto :dev
-
-:dev
-call npm run dev
-goto :done
-
-:deploy
+:delfail
 echo.
-echo Dang dua len web. Neu duoc hoi "apply migration" thi chon Yes.
-call npm run deploy
-if errorlevel 1 goto :deployfail
-echo.
-echo Da dua len web xong.
+echo Khong xoa duoc file cap nhat, ban co the tu xoa: %ZIP%
 goto :done
 
 :done

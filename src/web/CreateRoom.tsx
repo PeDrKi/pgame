@@ -6,8 +6,8 @@ import { fetchQuiz, fmtDate, useQuizList, type QuizRow } from "./Library";
 import { importQuiz } from "./quizImport";
 import { keepOptionOrder } from "../shared/shuffle";
 
-export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; autoNext: number }
-export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, autoNext: 0 });
+export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; autoNext: number }
+export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, autoNext: 0 });
 
 interface Props {
   hostKey: string;
@@ -64,7 +64,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { authorization: `Bearer ${hostKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track, autoNext: draft.mode === "self" ? draft.autoNext : 0 } }),
+        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track, shield: draft.shield, autoNext: draft.mode === "self" ? draft.autoNext : 0 } }),
         signal: ctl.signal,
       });
       if (res.status === 401) { notifyUnauthorized(); return; }
@@ -166,6 +166,10 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
           <label className="check">
             <input type="checkbox" checked={draft.track} onChange={(e) => setDraft({ ...draft, track: e.target.checked })} />
             <span><strong>Ghi lại việc rời màn hình</strong><span className="muted">Học sinh được báo trước. Số lần chuyển tab hoặc mở ứng dụng khác khi đang làm câu hỏi hiện trên bảng của bạn và trong báo cáo (chỉ để tham khảo, không trừ điểm).</span></span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={draft.shield} onChange={(e) => setDraft({ ...draft, shield: e.target.checked })} />
+            <span><strong>Hạn chế chụp màn hình</strong><span className="muted">Tên học sinh được in mờ khắp màn hình câu hỏi (ảnh chụp vẫn truy ra người chụp), nội dung tự ẩn khi rời cửa sổ hoặc bấm phím chụp/in, và số lần bấm phím chụp được ghi lại. Không chặn được chụp bằng máy khác hay nút nguồn trên điện thoại.</span></span>
           </label>
         </div>
       </section>

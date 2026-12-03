@@ -327,3 +327,16 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 /* Cài đặt riêng cho chế độ tự làm bài */
 .subsettings { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); display: grid; gap: 8px; }
 .subsettings .field select { max-width: 320px; }
+
+/* Công thức toán (KaTeX) */
+.math.raw { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; opacity: .75; }
+.math.display { display: block; margin: 6px 0; overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+.math .katex { font-size: 1.08em; }
+.opt .katex, .prompt .katex { white-space: nowrap; }
+
+/* Hạn chế chụp màn hình (học sinh) */
+.shot-mark { position: fixed; inset: 0; z-index: 40; pointer-events: none; background-repeat: repeat; }
+.shot-cover { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; gap: 8px; text-align: center; padding: 24px; color: #fff; background: #111827; }
+.shot-cover strong { font-size: 22px; }
+.shot-cover span { opacity: .85; max-width: 320px; }
+@media print { body.no-print { display: none !important; } }
