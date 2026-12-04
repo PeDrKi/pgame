@@ -4,6 +4,9 @@ import {
   isWithinDeadline,
   judge,
   GRACE_MS,
+  OFFLINE_COMP_PER_Q_MS,
+  OFFLINE_COMP_TOTAL_MS,
+  OFFLINE_MIN_GAP_MS,
   MAX_COMPENSATION_MS,
   creditedElapsed,
   FAST_ANSWER_MS,
@@ -35,6 +38,11 @@ interface PlayerState {
   awayMs?: number; // tổng thời gian rời màn hình
   awayQs?: number[]; // các câu (số thứ tự trong đề) mà học sinh đã rời màn hình
   fast?: number; // số câu trả lời đúng nhanh hơn FAST_ANSWER_MS (do SERVER đo)
+  goneAt?: number; // lúc kết nối của người này bị đóng (xóa khi nối lại)
+  offN?: number; // số lần mất kết nối từ 2 giây trở lên khi đang làm bài (tự làm)
+  offMs?: number; // tổng thời gian mất kết nối đó
+  compQ?: number; // thời gian đã bù cho câu hiện tại
+  compTotal?: number; // thời gian đã bù cả buổi
   shots?: number; // số lần máy học sinh báo có phím chụp màn hình / in (chỉ để tham khảo)
 }
 
@@ -81,7 +89,7 @@ interface RoomState {
   players: Record<string, PlayerState>;
 }
 
-type Attachment = { role: "anon" } | { role: "host" } | { role: "player"; playerId: string };
+type Attachment = { role: "anon" } | { role: "host" } | { role: "player"; playerId: string; at?: number }; // at: lần cuối nhận được tín hiệu từ máy khách này (để ước lượng lúc mất mạng khi chưa kịp có "ping")
 
 const MAX_PLAYERS = 80;
 const MAX_MSG_BYTES = 4096;
@@ -221,10 +229,23 @@ export class Room extends DurableObject<Env> {
 
     if (att.role === "anon") return this.onAnon(ws, msg);
     if (att.role === "host") return this.onHost(ws, msg);
+    if (att.at === undefined || Date.now() - att.at > 2000) ws.serializeAttachment({ ...att, at: Date.now() } satisfies Attachment);
     return this.onPlayer(ws, att.playerId, msg);
   }
 
-  async webSocketClose(): Promise<void> {
+  async webSocketClose(ws?: WebSocket): Promise<void> {
+    try {
+      const a = ws?.deserializeAttachment() as Attachment | null;
+      const p = a?.role === "player" ? this.s?.players[a.playerId] : undefined;
+      // Chỉ ghi nhận khi người này không còn kết nối nào khác (kết nối cũ bị thay bằng kết nối mới thì không tính)
+      if (p && this.s?.mode === "self" && this.s.status === "running" && !this.connectedPlayerIds().includes(p.id)) {
+        // Máy khách tự đóng kết nối sau ~12 giây không nghe gì: lúc thật sự mất mạng là lúc nhận tín hiệu cuối cùng, không phải lúc đóng
+        const now = Date.now();
+        const last = Math.max(a && "at" in a ? a.at ?? 0 : 0, ws ? this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0 : 0);
+        p.goneAt = last && now - last > 8000 ? last + 5000 : now;
+        await this.savePlayer(p);
+      }
+    } catch { /* không ghi được thì thôi, chỉ mất phần bù thời gian */ }
     this.rosterChanged();
     await this.maybeRevealEarly();
   }
@@ -283,7 +304,7 @@ export class Room extends DurableObject<Env> {
         kicked: false,
       };
       s.players[p.id] = p;
-      ws.serializeAttachment({ role: "player", playerId: p.id } satisfies Attachment);
+      ws.serializeAttachment({ role: "player", playerId: p.id, at: Date.now() } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
       safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0 }));
@@ -306,12 +327,13 @@ export class Room extends DurableObject<Env> {
   /** Gắn kết nối này với một người chơi đã có (vào lại, hoặc "join" lặp lại cùng mã) và gửi đủ trạng thái hiện tại. */
   private resume(ws: WebSocket, p: PlayerState): void {
     if (p.kicked) return void safeSend(ws, JSON.stringify({ type: "error", code: "invalid_token" }));
+    const comp = this.compensateOffline(p, ws);
     // Một người một kết nối: đóng kết nối cũ
     for (const other of this.ctx.getWebSockets()) {
       const a = other.deserializeAttachment() as Attachment;
       if (a.role === "player" && a.playerId === p.id && other !== ws) other.close(1000, "replaced");
     }
-    ws.serializeAttachment({ role: "player", playerId: p.id } satisfies Attachment);
+    ws.serializeAttachment({ role: "player", playerId: p.id, at: Date.now() } satisfies Attachment);
     const s = this.s!;
     // Tự làm: người chưa được giao câu nào (mất mạng lúc bắt đầu) được giao câu 1 ngay khi nối lại; đồng hồ tính từ lúc này
     if (s.mode === "self" && s.status === "running" && (p.pq ?? -1) < 0 && !p.done) {
@@ -319,8 +341,59 @@ export class Room extends DurableObject<Env> {
       p.pStart = Date.now();
       void this.savePlayer(p);
     }
-    safeSend(ws, JSON.stringify({ type: "rejoined", playerId: p.id, nickname: p.nick, ...this.playerState(p) }));
+    safeSend(ws, JSON.stringify({ type: "rejoined", playerId: p.id, nickname: p.nick, comp: comp || undefined, ...this.playerState(p) }));
     this.rosterChanged();
+  }
+
+  /**
+   * Lúc người này bắt đầu mất mạng, nếu biết: lúc kết nối bị đóng, hoặc (kết nối "treo" mà server chưa biết)
+   * lúc server nhận "ping" cuối cùng cộng một nhịp. Trả về null nếu vẫn đang kết nối bình thường.
+   */
+  private goneSince(p: PlayerState, now: number, skip?: WebSocket): number | null {
+    if (p.goneAt !== undefined) return p.goneAt;
+    let last = 0;
+    let open = false;
+    for (const w of this.ctx.getWebSockets()) {
+      if (w === skip || w.readyState !== 1) continue;
+      const a = w.deserializeAttachment() as Attachment | null;
+      if (a?.role !== "player" || a.playerId !== p.id) continue;
+      open = true;
+      last = Math.max(last, a.at ?? 0, this.ctx.getWebSocketAutoResponseTimestamp(w)?.getTime() ?? 0);
+    }
+    return open && last && now - last > 8000 ? last + 5000 : null; // máy khách ping mỗi 5 giây: im quá 8 giây là kết nối đã treo
+  }
+
+  /** Thời gian được trả lại cho câu hiện tại, tính đến lúc `now` (0 nếu không đủ điều kiện). */
+  private offlineGrant(p: PlayerState, now: number, skip?: WebSocket): number {
+    const s = this.s!;
+    const i = p.pq ?? -1;
+    if (s.mode !== "self" || s.status !== "running" || p.done || i < 0 || p.closed === i || this.ansOf(p.id)[this.qi(p, i)]) return 0;
+    const lim = this.limitMs(this.qi(p, i));
+    const start = this.goneSince(p, now, skip);
+    if (lim === null || start === null) return 0;
+    const from = Math.max(start, p.pStart ?? now);
+    if (from >= (p.pStart ?? now) + lim || now - from < OFFLINE_MIN_GAP_MS) return 0; // mất mạng sau khi hết giờ, hoặc quá ngắn
+    return Math.max(0, Math.min(now - from, OFFLINE_COMP_PER_Q_MS - (p.compQ ?? 0), OFFLINE_COMP_TOTAL_MS - (p.compTotal ?? 0)));
+  }
+
+  /** Khi nối lại: ghi nhận lần mất mạng và trả lại thời gian đã trôi của câu đang làm. Trả về số mili giây được bù. */
+  private compensateOffline(p: PlayerState, ws: WebSocket): number {
+    const s = this.s!;
+    const now = Date.now();
+    const start = s.mode === "self" && s.status === "running" ? this.goneSince(p, now, ws) : null;
+    const grant = this.offlineGrant(p, now, ws);
+    p.goneAt = undefined;
+    if (start === null || now - start < OFFLINE_MIN_GAP_MS) return 0;
+    p.offN = (p.offN ?? 0) + 1;
+    p.offMs = (p.offMs ?? 0) + (now - start);
+    if (grant > 0) {
+      p.pStart = (p.pStart ?? now) + grant;
+      p.compQ = (p.compQ ?? 0) + grant;
+      p.compTotal = (p.compTotal ?? 0) + grant;
+    }
+    void this.savePlayer(p);
+    this.markDashDirty();
+    return grant;
   }
 
   // ---------- Host ----------
@@ -586,6 +659,7 @@ export class Room extends DurableObject<Env> {
         if (p.awayN) flags.away = [p.awayN, Math.round((p.awayMs ?? 0) / 1000), [...(p.awayQs ?? [])].sort((a, b) => a - b)]; // [số lần, tổng giây, các câu]
         if (p.fast) flags.fast = p.fast;
         if (p.shots) flags.shot = p.shots;
+        if (p.offN) flags.off = [p.offN, Math.round((p.offMs ?? 0) / 1000)];
         return [p.id, m.sessionId, p.nick, p.score, i + 1, p.bestStreak, correctCount, JSON.stringify(answers), Math.round(p.timeMs ?? 0), JSON.stringify(flags)];
       });
       for (let i = 0; i < rows.length; i += 9) {
@@ -852,7 +926,7 @@ export class Room extends DurableObject<Env> {
     if (i < 0 || p.done) return false;
     if (this.ansOf(p.id)[this.qi(p, i)] || p.closed === i) return true;
     const lim = this.limitMs(this.qi(p, i));
-    if (lim !== null && Date.now() > (p.pStart ?? 0) + lim + GRACE_MS + MAX_COMPENSATION_MS) {
+    if (lim !== null && Date.now() > (p.pStart ?? 0) + lim + GRACE_MS + MAX_COMPENSATION_MS + this.offlineGrant(p, Date.now())) {
       this.closeQuestion(p, i); // bỏ qua: chuỗi đúng về 0, tính đủ thời gian giới hạn
       return true;
     }
@@ -957,6 +1031,7 @@ export class Room extends DurableObject<Env> {
   private async issue(p: PlayerState, idx: number, send = true): Promise<void> {
     p.pq = idx;
     p.pStart = Date.now();
+    p.compQ = 0;
     await this.savePlayer(p);
     if (send) this.sendTo(p.id, { type: "question", ...this.selfQuestion(p) });
     this.markDashDirty();
@@ -1082,7 +1157,7 @@ export class Room extends DurableObject<Env> {
       });
       const i = p.pq ?? -1;
       const stage = p.done ? "done" : i < 0 ? "waiting" : this.settled(p) ? "review" : "answering";
-      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0, shots: p.shots ?? 0 };
+      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0, shots: p.shots ?? 0, offN: p.offN ?? 0, offSec: Math.round((p.offMs ?? 0) / 1000) };
     });
     return { type: "dash", total, rows, perQ, finished: rows.filter((r) => r.stage === "done").length, count: rows.length, connected: rows.filter((r) => r.connected).length };
   }

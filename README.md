@@ -112,9 +112,12 @@ Dữ liệu lưu lâu dài trong cơ sở dữ liệu D1 (SQLite của Cloudflar
 - **Nối lại là thấy đúng màn hình hiện tại**: đang hỏi, đang xem kết quả (kèm điểm riêng), hay đã kết thúc; giảng viên cũng vậy (câu hỏi, kết quả, bục vinh danh).
 - **Công bằng khi mạng chậm**: server tính giờ, nhưng bù tối đa 1,5 giây độ trễ theo số đo của máy học sinh (không thể khai gian vượt mức này); cộng thêm 0,5 giây ân hạn.
 - **Lệnh của giảng viên không bị lặp/mất**: `next`/`skip` kèm số câu hiện tại nên gửi lại hoặc đến muộn không nhảy cách câu; khi mất kết nối các nút điều khiển tạm khóa và có banner. Tạo phòng có thời hạn chờ 20 giây và báo rõ để bấm lại.
+- **Bù thời gian khi rớt mạng (chế độ tự làm, câu có giới hạn giờ)**: nối lại sau khi mất kết nối từ 2 giây trở lên thì hạn chót của câu đang làm được lùi đúng bằng thời gian đã mất, tối đa 15 giây mỗi câu và 90 giây mỗi lần làm bài; học sinh thấy dòng "được cộng thêm N giây". Lúc mất mạng do máy chủ ước lượng (lúc kết nối đóng, hoặc lúc nhận tín hiệu cuối cùng khi kết nối "treo"), không phải do máy học sinh tự khai. Câu đã trả lời hoặc đã hết giờ trước khi mất mạng không được bù. Chế độ cả lớp dùng đồng hồ chung nên không bù. Giảng viên thấy 📶 (số lần / số giây) ở bảng theo dõi, cột "Mất mạng" trong báo cáo và CSV.
+- **Mở được khi mạng chập chờn**: service worker lưu "vỏ" ứng dụng; mạng chậm hơn 3,5 giây hoặc đứt thì mở bản đã lưu (lần đầu vào vẫn cần mạng). Không đụng vào `/api` và `/ws`. Chỉ chạy khi đã `build` (bản chạy thật).
+- **Báo mạng yếu**: đo độ trễ ping; chậm quá thì hiện dải báo "mạng yếu, đáp án vẫn được giữ". Các yêu cầu đọc dữ liệu (kho đề, báo cáo...) tự thử lại.
 - **Nhẹ**: trang học sinh ~14 KB gzip (Preact), JS có hash cache 1 năm, phần đọc Excel chỉ tải khi giảng viên mở file.
 
-Lưu ý: các con số trên đo trên máy giả lập (Chrome giả lập 3G chậm/offline), chưa đo trên Cloudflare thật.
+Kiểm thử bù giờ: `node scripts/nettest.mjs` (cần `npm run dev`). Lưu ý: các con số trên đo trên máy giả lập (Chrome giả lập 3G chậm/offline), chưa đo trên Cloudflare thật.
 
 ## Mô hình câu hỏi và cách tính điểm
 

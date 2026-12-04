@@ -340,3 +340,10 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 .shot-cover strong { font-size: 22px; }
 .shot-cover span { opacity: .85; max-width: 320px; }
 @media print { body.no-print { display: none !important; } }
+
+/* Mạng yếu / bù thời gian */
+.offline.weak { background: #e0f2fe; color: #0c4a6e; border-color: #38bdf8; }
+  :root:not([data-theme="light"]) .offline.weak { background: #082f49; color: #bae6fd; border-color: #0369a1; }
+.warn.calm { color: #047857; text-align: center; }
+  :root:not([data-theme="light"]) .warn.calm { color: #6ee7b7; }
+.flag.soft { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }

@@ -2,3 +2,7 @@
 # Lần mở sau (hoặc lúc cả lớp tải lại) không phải tải lại qua mạng yếu.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Service worker phải luôn được kiểm tra lại để cập nhật được.
+/sw.js
+  Cache-Control: no-cache

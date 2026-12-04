@@ -4,6 +4,8 @@ export interface SocketHandlers {
   onOpen: () => void;
   onMsg: (m: Msg) => void;
   onClose: (code: number, everOpened: boolean) => void;
+  /** Độ trễ khứ hồi (ping → pong) đo được, tính bằng mili giây. */
+  onRtt?: (ms: number) => void;
 }
 
 const NO_RECONNECT = [1000, 1008, 4000]; // bị thay thế bởi thiết bị khác / vi phạm giới hạn / bị loại: không nối lại
@@ -24,6 +26,7 @@ export function openSocket(pin: string, h: SocketHandlers) {
   let retry = 0;
   let everOpened = false;
   let lastRecv = 0;
+  let pingAt = 0; // lúc gửi "ping" gần nhất, để đo độ trễ
   let timer: ReturnType<typeof setTimeout> | undefined;
   let beat: ReturnType<typeof setInterval> | undefined;
 
@@ -51,7 +54,7 @@ export function openSocket(pin: string, h: SocketHandlers) {
   /** Kiểm tra kết nối còn sống không: gửi ping và chờ phản hồi trong 3 giây. */
   const probe = (sock: WebSocket) => {
     const t = Date.now();
-    try { sock.send("ping"); } catch { return drop(sock, 4001); }
+    try { pingAt = Date.now(); sock.send("ping"); } catch { return drop(sock, 4001); }
     setTimeout(() => { if (ws === sock && lastRecv < t) drop(sock, 4001); }, 3000);
   };
 
@@ -71,13 +74,13 @@ export function openSocket(pin: string, h: SocketHandlers) {
       beat = setInterval(() => {
         if (ws !== sock) return;
         if (Date.now() - lastRecv > DEAD_MS) return drop(sock, 4001);
-        try { sock.send("ping"); } catch { drop(sock, 4001); }
+        try { pingAt = Date.now(); sock.send("ping"); } catch { drop(sock, 4001); }
       }, PING_MS);
       h.onOpen();
     };
     sock.onmessage = (e) => {
       lastRecv = Date.now();
-      if (e.data === "pong") return;
+      if (e.data === "pong") { if (pingAt) h.onRtt?.(Date.now() - pingAt); return; }
       try { h.onMsg(JSON.parse(String(e.data))); } catch { /* bỏ qua tin hỏng */ }
     };
     sock.onerror = () => { /* onclose sẽ được gọi ngay sau */ };

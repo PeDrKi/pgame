@@ -75,6 +75,8 @@ export function Player({ pin }: { pin: string }) {
   const [doneInfo, setDoneInfo] = useState<DoneInfo | null>(null);
   const [finalRank, setFinalRank] = useState<number | null>(null);
   const [track, setTrack] = useState(false); // giảng viên bật theo dõi việc rời màn hình làm bài
+  const [compNote, setCompNote] = useState(0); // giây vừa được bù do mất kết nối (hiện một lúc rồi tắt)
+  const [rtt, setRtt] = useState(0); // độ trễ mạng đo được (mili giây, đã làm mượt)
   const [awayNote, setAwayNote] = useState(false); // vừa quay lại sau khi rời màn hình: nhắc học sinh
   const awayAt = useRef<number | null>(null); // lúc bắt đầu rời màn hình (đang làm câu hỏi)
   const awayQueue = useRef<number[]>([]); // các lần rời chưa gửi được (mất mạng)
@@ -118,8 +120,10 @@ export function Player({ pin }: { pin: string }) {
         if (isJoined(saved)) s.send({ type: "rejoin", token: saved.token });
         else if (pendingJoin.current) s.send({ type: "join", ...pendingJoin.current }); // yêu cầu vào phòng bị đứt giữa chừng: gửi lại (cùng mã nên không bị trùng)
       },
+      onRtt: (ms) => setRtt((r) => (r === 0 ? ms : Math.round(r * 0.6 + ms * 0.4))),
       onClose: (code, everOpened) => {
         setConnected(false);
+        setRtt(0);
         if (code === 4000) { setPhase("out"); return; }
         if (!everOpened) setFails((f) => f + 1);
       },
@@ -138,6 +142,7 @@ export function Player({ pin }: { pin: string }) {
             setShield(!!m.shield);
             setAutoNext(Number(m.autoNext) || 0);
             flushAway();
+            setCompNote(m.comp > 0 ? Math.round(m.comp / 1000) : 0);
             setScore(m.score);
             setCount(m.count);
             setAdvancing(false);
@@ -152,7 +157,9 @@ export function Player({ pin }: { pin: string }) {
             } else if (st === "question" && m.question) {
               const nq = stampQuestion(m.question);
               // Cùng câu hỏi thì giữ mốc thời gian ban đầu (để tính đúng thời gian trả lời)
-              setQ((prev) => (prev && prev.pos === nq.pos ? prev : nq));
+              // Nếu vừa được bù giờ do mất mạng: lấy hạn chót mới, và lùi mốc đo thời gian trả lời đúng bằng số được bù
+              const comp = Number(m.comp) || 0;
+              setQ((prev) => (prev && prev.pos === nq.pos ? (comp > 0 ? { ...nq, receivedPerf: prev.receivedPerf + comp } : prev) : nq));
               const pa = pending.current;
               if (m.answered) {
                 pending.current = null;
@@ -259,6 +266,12 @@ export function Player({ pin }: { pin: string }) {
     const t = setInterval(() => sock.current?.send({ type: "next", pos: q.pos }), 2500);
     return () => clearInterval(t);
   }, [self, advancing, q?.pos, phase]);
+
+  useEffect(() => {
+    if (!compNote) return;
+    const t = setTimeout(() => setCompNote(0), 10000);
+    return () => clearTimeout(t);
+  }, [compNote]);
 
   const goNext = () => {
     if (!q || advancing) return;
@@ -399,6 +412,14 @@ export function Player({ pin }: { pin: string }) {
         <div className="offline" role="status">
           Mất kết nối, đang tự nối lại. Đáp án bạn bấm vẫn được giữ và sẽ gửi khi có mạng.
         </div>
+      ) : null}
+      {connected && rtt > 1500 ? (
+        <div className="offline weak" role="status">
+          Mạng đang yếu (độ trễ khoảng {(rtt / 1000).toFixed(1)} giây). Đáp án bạn bấm vẫn được giữ và gửi lại cho đến khi máy chủ nhận được.
+        </div>
+      ) : null}
+      {connected && compNote > 0 ? (
+        <p className="warn calm" role="status">Bạn vừa mất kết nối nên đã được cộng thêm {compNote} giây cho câu này.</p>
       ) : null}
       <div className="row spread muted">
         <span>{me}</span>

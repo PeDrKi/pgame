@@ -18,6 +18,13 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Migration `0004_player_flags.sql` (cột `flags` trong bảng `players`). Khi `update.bat` hỏi về migration, chọn Y.
 - `scripts/shuffletest.mjs` kiểm thử đảo câu/đáp án và cảnh báo (cả hai chế độ).
 
+### Thêm (mạng yếu)
+- **Bù thời gian khi rớt mạng** (chế độ tự làm, câu có giới hạn giờ): nối lại sau khi mất kết nối từ 2 giây trở lên thì hạn chót được lùi đúng bằng thời gian đã mất (tối đa 15 giây mỗi câu, 90 giây mỗi lần làm bài). Máy chủ tự ước lượng lúc mất mạng, học sinh không khai được. Học sinh thấy "được cộng thêm N giây".
+- Giảng viên thấy số lần và số giây mất mạng của từng học sinh (📶 ở bảng theo dõi, cột "Mất mạng" trong báo cáo và CSV) để biết ai được bù.
+- **Service worker**: mở lại trang khi mạng chậm (>3,5 giây) hoặc đứt bằng bản đã lưu; tệp có mã băm lấy từ bộ nhớ máy. Chỉ chạy ở bản đã build.
+- Dải "mạng yếu" khi độ trễ cao; các yêu cầu đọc dữ liệu (GET) tự thử lại.
+- `scripts/nettest.mjs` kiểm thử bù giờ (rớt ngắn, 6 giây, kết nối treo, trần 15 giây/câu, câu 2, chế độ cả lớp không bù).
+
 ### Thay đổi
 - Sửa `update.bat`: phần menu cuối bị lặp đoạn thừa nên sau khi đưa lên web file còn tự chạy `npm run dev`; đã viết lại phần này. Cần chép tay bản `update.bat` mới (file này không tự ghi đè được chính nó).
 - Đổi cách gọi "giáo viên" thành "giảng viên" trên toàn bộ giao diện, thông báo và tài liệu (mã nguồn, README, file mẫu).
@@ -26,6 +33,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Chế độ tự làm có đảo câu: báo cáo tính số câu đã chơi là cả đề nếu có người bắt đầu.
 
 ### Lưu ý
+- Bù giờ có giới hạn và để lại dấu vết (📶) vì có thể bị lợi dụng; chế độ cả lớp chưa bù vì dùng đồng hồ chung. Chưa thử trên mạng thật hay trên Cloudflare thật, chỉ thử bằng giả lập.
 - Các tín hiệu rời màn hình / trả lời nhanh chỉ để tham khảo, không trừ điểm: thông báo điện thoại, mất mạng hay em giỏi trả lời nhanh cũng có thể gây ra. Không phát hiện được thiết bị thứ hai hoặc chụp màn hình.
 - Khi đã đảo đáp án, hãy đọc nội dung đáp án chứ không đọc chữ cái.
 

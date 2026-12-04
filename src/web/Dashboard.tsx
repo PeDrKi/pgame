@@ -15,6 +15,8 @@ export interface DashRow {
   awaySec: number;
   fast: number; // số câu đúng trong dưới 1 giây
   shots: number; // số lần bấm phím chụp màn hình / in trang
+  offN: number; // số lần mất kết nối từ 2 giây trở lên khi đang làm bài
+  offSec: number; // tổng thời gian mất kết nối
   stage: "waiting" | "answering" | "review" | "done";
 }
 export interface Dash {
@@ -104,6 +106,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
                 <td>
                   {r.away ? <span className="flag" title={`Rời màn hình làm bài ${r.away} lần, tổng ${r.awaySec} giây`}>⚠ rời {r.away}</span> : null}
                   {r.fast >= 3 ? <span className="flag" title={`${r.fast} câu đúng trong dưới 1 giây`}>⚡ {r.fast}</span> : null}
+                  {r.offN ? <span className="flag soft" title={`Mất kết nối ${r.offN} lần, tổng ${r.offSec} giây (đã được bù thời gian). Thường do mạng yếu.`}>📶 {r.offN}</span> : null}
                   {r.shots ? <span className="flag" title={`${r.shots} lần bấm phím chụp màn hình / in trang`}>📷 {r.shots}</span> : null}
                 </td>
                 <td><button className="x" aria-label={`Loại ${r.nick}`} title={`Loại ${r.nick}`} disabled={!props.online} onClick={() => props.onKick(r)}>×</button></td>

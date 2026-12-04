@@ -7,7 +7,7 @@ interface SessionRow { id: string; title: string; pin: string; finished_at: numb
 interface Answer { r: string[]; c: number; ms: number; p: number }
 interface Report {
   session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; shield?: boolean; autoNext?: number };
-  players: { rank: number; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; awayCount?: number; awaySec?: number; awayQs?: number[]; fastCount?: number; shotCount?: number; answers: (Answer | null)[] }[];
+  players: { rank: number; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; awayCount?: number; awaySec?: number; awayQs?: number[]; fastCount?: number; shotCount?: number; offCount?: number; offSec?: number; answers: (Answer | null)[] }[];
   questions: { position: number; prompt: string; options: { id: string; text: string }[]; correct: string[]; answered: number; unanswered: number; correctCount: number; pctCorrect: number; avgSec: number | null; optionCounts: Record<string, number> }[];
 }
 
@@ -19,9 +19,9 @@ const cell = (v: string | number) => { const s = String(v); return /[",;\t\r\n]/
 
 /** CSV mở được trong Excel (có BOM): mỗi người một dòng, mỗi câu một cột (đáp án đã chọn, đúng/sai). */
 export function reportToCsv(r: Report): string {
-  const head = ["Hạng", "Biệt danh", "Điểm", "Tổng thời gian (giây)", "Số câu đúng", "Chuỗi đúng dài nhất", "Số lần rời màn hình", "Tổng giây rời màn hình", "Số câu đúng dưới 1 giây", "Số lần bấm phím chụp màn hình", ...r.questions.map((q) => `Câu ${q.position + 1}`)];
+  const head = ["Hạng", "Biệt danh", "Điểm", "Tổng thời gian (giây)", "Số câu đúng", "Chuỗi đúng dài nhất", "Số lần rời màn hình", "Tổng giây rời màn hình", "Số câu đúng dưới 1 giây", "Số lần bấm phím chụp màn hình", "Số lần mất kết nối", "Tổng giây mất kết nối", ...r.questions.map((q) => `Câu ${q.position + 1}`)];
   const rows = r.players.map((p) => [
-    p.rank, p.nickname, p.score, p.timeSec, p.correctCount, p.bestStreak, p.awayCount ?? 0, p.awaySec ?? 0, p.fastCount ?? 0, p.shotCount ?? 0,
+    p.rank, p.nickname, p.score, p.timeSec, p.correctCount, p.bestStreak, p.awayCount ?? 0, p.awaySec ?? 0, p.fastCount ?? 0, p.shotCount ?? 0, p.offCount ?? 0, p.offSec ?? 0,
     ...r.questions.map((q) => { const a = p.answers[q.position]; return a ? `${a.r.map((x) => x.toUpperCase()).join("|")} (${a.c ? "đúng" : "sai"}, ${a.p}đ)` : "không trả lời"; }),
   ]);
   return "﻿" + [head, ...rows].map((x) => x.map(cell).join(",")).join("\r\n") + "\r\n";
@@ -104,7 +104,7 @@ export function Reports(props: { hostKey: string }) {
         <section className="panel" style={{ overflowX: "auto" }}>
           <div className="panel-head"><h2>Bảng điểm</h2><span className="muted">Xếp theo điểm, bằng điểm thì ai nhanh hơn xếp trên</span></div>
           <table className="table">
-            <thead><tr><th>Hạng</th><th>Biệt danh</th><th className="num">Điểm</th><th className="num">Thời gian</th><th className="num">Đúng</th><th className="num">Bỏ qua</th>{s.trackAway ? <th className="num" title="Số lần rời màn hình làm bài (tổng thời gian)">Rời màn hình</th> : null}<th className="num" title="Số câu trả lời đúng trong dưới 1 giây">Quá nhanh</th>{s.shield ? <th className="num" title="Số lần bấm phím chụp màn hình hoặc in trang khi xem câu hỏi">Chụp ảnh</th> : null}</tr></thead>
+            <thead><tr><th>Hạng</th><th>Biệt danh</th><th className="num">Điểm</th><th className="num">Thời gian</th><th className="num">Đúng</th><th className="num">Bỏ qua</th>{s.trackAway ? <th className="num" title="Số lần rời màn hình làm bài (tổng thời gian)">Rời màn hình</th> : null}<th className="num" title="Số câu trả lời đúng trong dưới 1 giây">Quá nhanh</th>{s.shield ? <th className="num" title="Số lần bấm phím chụp màn hình hoặc in trang khi xem câu hỏi">Chụp ảnh</th> : null}{s.mode === "self" ? <th className="num" title="Số lần mất kết nối khi đang làm bài (thường do mạng yếu); thời gian đã được bù">Mất mạng</th> : null}</tr></thead>
             <tbody>
               {open.players.map((p) => (
                 <tr key={p.rank + p.nickname} className={suspect(p) ? "suspect" : ""}>
@@ -112,6 +112,7 @@ export function Reports(props: { hostKey: string }) {
                   {s.trackAway ? <td className="num">{p.awayCount ? <span className={(p.awayCount ?? 0) >= 3 ? "flag" : ""} title={`Ở các câu: ${(p.awayQs ?? []).join(", ")}`}>{p.awayCount} lần ({p.awaySec} giây)</span> : "–"}</td> : null}
                   <td className="num">{p.fastCount ? <span className={(p.fastCount ?? 0) >= 3 ? "flag" : ""}>{p.fastCount}</span> : "–"}</td>
                   {s.shield ? <td className="num">{p.shotCount ? <span className="flag">{p.shotCount}</span> : "–"}</td> : null}
+                  {s.mode === "self" ? <td className="num">{p.offCount ? <span title={`${p.offSec} giây`}>{p.offCount} ({p.offSec}s)</span> : "–"}</td> : null}
                 </tr>
               ))}
             </tbody>

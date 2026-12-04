@@ -158,10 +158,10 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
 }
 
 /** Tín hiệu chống gian lận lưu trong cột flags: away = [số lần rời màn hình, tổng giây, các câu (từ 0)], fast = số câu đúng quá nhanh. */
-function parseFlags(raw: string | undefined): { awayCount: number; awaySec: number; awayQs: number[]; fastCount: number; shotCount: number } {
-  let f: { away?: [number, number, number[]]; fast?: number; shot?: number } = {};
+function parseFlags(raw: string | undefined): { awayCount: number; awaySec: number; awayQs: number[]; fastCount: number; shotCount: number; offCount: number; offSec: number } {
+  let f: { away?: [number, number, number[]]; fast?: number; shot?: number; off?: [number, number] } = {};
   try { f = JSON.parse(raw || "{}"); } catch { /* bỏ qua */ }
-  return { awayCount: f.away?.[0] ?? 0, awaySec: f.away?.[1] ?? 0, awayQs: (f.away?.[2] ?? []).map((i) => i + 1), fastCount: f.fast ?? 0, shotCount: f.shot ?? 0 };
+  return { awayCount: f.away?.[0] ?? 0, awaySec: f.away?.[1] ?? 0, awayQs: (f.away?.[2] ?? []).map((i) => i + 1), fastCount: f.fast ?? 0, shotCount: f.shot ?? 0, offCount: f.off?.[0] ?? 0, offSec: f.off?.[1] ?? 0 };
 }
 
 interface StoredAnswer { r: string[]; c: number; ms: number; p: number }

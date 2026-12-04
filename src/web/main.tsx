@@ -8,3 +8,8 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// Lưu vỏ ứng dụng trong máy để mở lại được khi mạng yếu (xem public/sw.js). Lỗi đăng ký không ảnh hưởng gì khác.
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}

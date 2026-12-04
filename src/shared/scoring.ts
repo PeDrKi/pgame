@@ -82,3 +82,11 @@ export function judge(response: string[], correct: string[]): boolean {
 
 /** Trả lời đúng nhanh hơn mốc này (mili giây) bị đếm là "quá nhanh": chỉ là tín hiệu tham khảo, không trừ điểm. */
 export const FAST_ANSWER_MS = 1000;
+
+// ---- Bù thời gian khi rớt mạng (chế độ tự làm) ----
+/** Mất kết nối ngắn hơn mức này thì không bù (đã có MAX_COMPENSATION_MS lo độ trễ mạng). */
+export const OFFLINE_MIN_GAP_MS = 2000;
+/** Mỗi câu được trả lại tối đa chừng này thời gian đã trôi lúc mất mạng. */
+export const OFFLINE_COMP_PER_Q_MS = 15000;
+/** Cả buổi được bù tối đa chừng này, để việc cố tình ngắt mạng không thành cách kéo dài giờ làm bài. */
+export const OFFLINE_COMP_TOTAL_MS = 90000;

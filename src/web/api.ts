@@ -8,7 +8,25 @@ let unauthorizedHandler: (() => void) | null = null;
 export const setUnauthorizedHandler = (fn: (() => void) | null) => { unauthorizedHandler = fn; };
 export const notifyUnauthorized = () => unauthorizedHandler?.();
 
-export async function api<T>(path: string, key: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+type ApiInit = { method?: string; body?: unknown; timeoutMs?: number };
+
+/** Yêu cầu chỉ đọc (GET) bị đứt hoặc chậm do mạng yếu thì tự thử lại tối đa 2 lần; yêu cầu ghi (POST/PUT/...) không tự lặp để khỏi tạo trùng. */
+export async function api<T>(path: string, key: string, init: ApiInit = {}): Promise<T> {
+  const retriable = (init.method ?? "GET") === "GET";
+  const waits = retriable ? [700, 1800] : [];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await apiOnce<T>(path, key, init);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      const transient = status === 0 || status === 502 || status === 504;
+      if (!transient || attempt >= waits.length) throw e;
+      await new Promise((r) => setTimeout(r, waits[attempt]));
+    }
+  }
+}
+
+async function apiOnce<T>(path: string, key: string, init: ApiInit): Promise<T> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), init.timeoutMs ?? 20000);
   try {
