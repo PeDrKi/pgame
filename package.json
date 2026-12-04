@@ -29,6 +29,7 @@
   "dependencies": {
     "katex": "^0.16.22",
     "preact": "^11.2.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "read-excel-file": "^9.3.20"

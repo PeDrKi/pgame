@@ -2,6 +2,18 @@
 
 Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 
+## 2026-12-05
+
+### Thêm
+- **Vào phòng bằng mã QR**: màn hình chờ của giảng viên hiện mã QR (vẽ ngay trên máy, không gọi dịch vụ ngoài) để học sinh quét bằng camera điện thoại và vào thẳng trang phòng, khỏi gõ PIN 6 số. Bấm vào mã hoặc "Phóng to mã QR" để chiếu cỡ lớn lên màn hình lớp (Esc hoặc bấm ra ngoài để đóng).
+- **Nút "Sao chép liên kết"** (dạng `https://.../p/<PIN>`) để gửi qua Zalo, nhóm lớp, email. Trình duyệt chặn sao chép thì hiện ô chứa liên kết để tự chọn.
+- Nút **Mã QR** luôn có trên thanh đầu trang của phòng, nên cho học sinh vào muộn vẫn mở lại được khi đang chơi (cả hai chế độ).
+- Thêm thư viện `qrcode-generator` (chỉ tải khi giảng viên mở phòng, không ảnh hưởng trang học sinh).
+
+### Lưu ý
+- Học sinh quét QR vẫn phải nhập biệt danh rồi bấm "Vào chơi". Ai có liên kết/QR đều vào được, nên nếu cần hãy "Khóa phòng" sau khi đủ người.
+- Mã QR trỏ tới địa chỉ bạn đang dùng để mở trang giảng viên (ví dụ `pgame.epuvn.workers.dev`). Chạy thử trên máy (`localhost`) thì điện thoại không quét vào được, vì `localhost` chỉ là chính máy đó.
+
 ## 2026-12-03
 
 ### Thêm

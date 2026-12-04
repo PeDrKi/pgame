@@ -9,6 +9,7 @@ import { Icon, type IconName } from "./icons";
 import { Dashboard, type Dash, type DashRow } from "./Dashboard";
 import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
+import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
 
 const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
@@ -255,6 +256,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const send = (type: string, extra: object = {}) => sock.current?.send({ type, ...extra });
   const qpos = q?.pos; // lệnh next/skip kèm số câu hiện tại để gửi lại hay đến muộn cũng không nhảy câu hai lần
   const joinUrl = `${location.origin}/p/${pin}`;
+  const [showQr, setShowQr] = useState(false);
   const kickRow = (r: DashRow) => { if (online && confirm(`Loại "${r.nick}" khỏi phòng?`)) send("kick", { playerId: r.id }); };
   const kick = (p: RosterPlayer) => { if (online && confirm(`Loại "${p.nick}" khỏi phòng?`)) send("kick", { playerId: p.id }); };
 
@@ -267,6 +269,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           <div className="brand"><span className="logo">P</span> PGame</div>
           <div className="roomchips">
             <span className="chip big">PIN <strong>{pin}</strong></span>
+            <button className="chip big qrchip" onClick={() => setShowQr(true)} aria-label="Mã QR và liên kết vào phòng">Mã QR</button>
             <span className="chip big"><Icon name="users" size={16} /> {count}</span>
             <span className={online ? "chip big live" : "chip big off"}>{online ? "Đang kết nối" : "Mất kết nối"}</span>
           </div>
@@ -286,10 +289,20 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
 
       {stage === "lobby" && (
         <>
-          <div className="card pincard">
-            <p className="muted">Học sinh vào địa chỉ <strong>{location.host}</strong> và nhập mã PIN</p>
-            <div className="pinbig">{pin}</div>
-            <p className="muted small">hoặc mở trực tiếp: {joinUrl}</p>
+          <div className="card pincard joincard">
+            <div className="joinpin">
+              <p className="muted">Học sinh vào địa chỉ <strong>{location.host}</strong> và nhập mã PIN, hoặc quét mã QR</p>
+              <div className="pinbig">{pin}</div>
+              <div className="row" style={{ justifyContent: "center" }}>
+                <CopyLink url={joinUrl} />
+                <button className="btn" onClick={() => setShowQr(true)}>Phóng to mã QR</button>
+              </div>
+              <p className="muted small joinurl">{joinUrl}</p>
+            </div>
+            <button className="qrbtn" onClick={() => setShowQr(true)} aria-label="Phóng to mã QR để chiếu lên màn hình">
+              <JoinQr url={joinUrl} size={190} />
+              <span className="muted small">Quét để vào phòng</span>
+            </button>
           </div>
           <div className="card row spread">
             <div className="row" style={{ alignItems: "baseline" }}><div className="bignum" style={{ fontSize: 48 }}>{count}</div><div className="muted">người chơi</div></div>
@@ -396,6 +409,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           </div>
         </>
       )}
+      {showQr ? <QrOverlay url={joinUrl} pin={pin} onClose={() => setShowQr(false)} /> : null}
       </main>
     </div>
   );

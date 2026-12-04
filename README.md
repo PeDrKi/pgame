@@ -179,6 +179,8 @@ Thanh công cụ có 3 mục (trên điện thoại nằm ở đáy màn hình):
 
 Danh mục được lưu trong bảng `quizzes` (cột `category`, migration `0003_quiz_category.sql`). Khi đưa lên web, Wrangler sẽ hỏi áp migration: chọn Yes.
 
+- **Vào phòng nhanh**: màn hình chờ có mã QR và nút "Sao chép liên kết" (`/p/<PIN>`); nút "Mã QR" trên thanh đầu trang mở bản cỡ lớn để chiếu cho cả lớp, dùng được cả khi đang chơi. Mã QR vẽ bằng `qrcode-generator` ngay trên máy giảng viên.
+
 ## Đưa lên GitHub
 
 Bấm đúp `push-github.bat`. Nếu có file `COMMIT_MSG.txt` (mỗi bản cập nhật kèm một file), script dùng nội dung đó làm commit message. Lịch sử thay đổi nằm ở `CHANGELOG.md`. Kho đang để Public nên tuyệt đối không đưa mã bí mật vào code: mã thật chỉ đặt bằng `npx wrangler secret put`, mã chạy máy nằm trong `.dev.vars` (đã bị `.gitignore` chặn).
