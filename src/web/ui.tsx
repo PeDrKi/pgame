@@ -21,6 +21,7 @@ export interface RevealInfo {
   stats: Record<string, number>;
   top5?: { nick: string; score: number }[]; // chỉ có ở tin gửi cho host
   count: number;
+  hidden?: boolean; // chế độ tự làm: giảng viên chưa cho xem đáp án
 }
 
 export const ANSWER_STYLES: Record<string, { color: string; shape: string }> = {

@@ -196,7 +196,7 @@ export function buildReport(ses: Record<string, unknown>, rows: { nickname: stri
     session: {
       id: ses.id, title: ses.title, pin: ses.pin, startedAt: ses.started_at, finishedAt: ses.finished_at,
       playedCount: played, questionCount: ses.question_count, playerCount: players.length,
-      mode: settings.mode ?? "live", shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway, shield: !!settings.shield, autoNext: Number(settings.autoNext) || 0,
+      mode: settings.mode ?? "live", shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway, shield: !!settings.shield, autoNext: Number(settings.autoNext) || 0, reveal: settings.reveal === "end" || settings.reveal === "never" ? settings.reveal : "now",
     },
     players: players.map((p) => ({
       rank: p.rank, nickname: p.nickname, score: p.score, timeSec: Math.round(p.time_ms / 100) / 10, correctCount: p.correct_count, bestStreak: p.best_streak,

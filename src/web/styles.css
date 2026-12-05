@@ -393,3 +393,17 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 .wait-names { list-style: none; margin: 0; padding: 4px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 32vh; overflow-y: auto; width: 100%; }
 .wait-names li { background: var(--surface); border: 1px solid var(--border); border-radius: 99px; padding: 3px 12px; font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: wait-pop 0.35s ease-out; }
 .wait-names li.me { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+
+/* Xem lại bài */
+.review { display: grid; gap: 12px; }
+.review-item { display: grid; gap: 10px; text-align: left; }
+.review-item .ok { color: var(--success); font-weight: 700; } .review-item .no { color: var(--error); font-weight: 700; }
+.review-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.review-opts li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); }
+.review-opts li.right { border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+.review-opts li.wrong { border-color: var(--error); background: color-mix(in srgb, var(--error) 12%, transparent); }
+.review-opts .shape { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-weight: 800; font-size: 14px; flex: none; }
+.review-opts .otext { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.review-opts .mark { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.review-expl { border-top: 1px dashed var(--border); padding-top: 8px; }
+fieldset.field { border: 0; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; min-width: 0; }

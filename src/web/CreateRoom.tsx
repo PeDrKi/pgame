@@ -6,8 +6,8 @@ import { fetchQuiz, fmtDate, useQuizList, type QuizRow } from "./Library";
 import { importQuiz } from "./quizImport";
 import { keepOptionOrder } from "../shared/shuffle";
 
-export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; autoNext: number }
-export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, autoNext: 0 });
+export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; autoNext: number; reveal: "now" | "end" | "never" }
+export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, autoNext: 0, reveal: "now" });
 
 interface Props {
   hostKey: string;
@@ -64,7 +64,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { authorization: `Bearer ${hostKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track, shield: draft.shield, autoNext: draft.mode === "self" ? draft.autoNext : 0 } }),
+        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, settings: { mode: draft.mode, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track, shield: draft.shield, autoNext: draft.mode === "self" ? draft.autoNext : 0, reveal: draft.mode === "self" ? draft.reveal : "now" } }),
         signal: ctl.signal,
       });
       if (res.status === 401) { notifyUnauthorized(); return; }
@@ -148,6 +148,23 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
               </select>
               <span className="muted">Học sinh vẫn bấm "Câu tiếp" sớm hoặc bấm "Dừng" để đọc kỹ giải thích.</span>
             </label>
+            <fieldset className="field">
+              <legend className="label">Đáp án đúng hiển thị cho học sinh</legend>
+              <div className="checks">
+                <label className="check">
+                  <input type="radio" name="reveal" checked={draft.reveal === "now"} onChange={() => setDraft({ ...draft, reveal: "now" })} />
+                  <span><strong>Hiện ngay sau khi chọn</strong><span className="muted">Kèm điểm, hạng và giải thích sau mỗi câu.</span></span>
+                </label>
+                <label className="check">
+                  <input type="radio" name="reveal" checked={draft.reveal === "end"} onChange={() => setDraft({ ...draft, reveal: "end" })} />
+                  <span><strong>Ẩn đến khi học sinh làm xong bài</strong><span className="muted">Trong lúc làm chỉ báo "đã ghi nhận". Làm xong mới thấy điểm và xem lại được đáp án đúng.</span></span>
+                </label>
+                <label className="check">
+                  <input type="radio" name="reveal" checked={draft.reveal === "never"} onChange={() => setDraft({ ...draft, reveal: "never" })} />
+                  <span><strong>Ẩn hoàn toàn, chỉ giảng viên xem được</strong><span className="muted">Học sinh chỉ thấy điểm tổng khi xong. Đáp án đúng nằm trong báo cáo của giảng viên.</span></span>
+                </label>
+              </div>
+            </fieldset>
           </div>
         ) : null}
       </section>

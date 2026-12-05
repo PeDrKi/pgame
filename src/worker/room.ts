@@ -86,6 +86,7 @@ interface RoomState {
   shuffleO?: boolean; // đảo thứ tự đáp án riêng cho từng học sinh
   track?: boolean; // ghi lại việc rời màn hình làm bài
   shield?: boolean; // hạn chế chụp màn hình: watermark tên, ẩn nội dung khi mất focus, bắt phím chụp ảnh
+  reveal?: "now" | "end" | "never"; // chế độ tự làm: khi nào học sinh thấy đáp án đúng và điểm (ngay sau khi chọn / sau khi làm xong / không bao giờ)
   autoNext?: number; // chế độ tự làm: tự chuyển câu sau N giây kể từ khi có kết quả (0 = tắt, 1–10)
   seed?: string; // hạt giống để đảo (cố định theo phòng nên học sinh nối lại vẫn thấy đúng thứ tự cũ)
   players: Record<string, PlayerState>;
@@ -169,7 +170,7 @@ export class Room extends DurableObject<Env> {
 
     if (url.pathname === "/init" && req.method === "POST") {
       if (this.s && this.s.status !== "finished") return new Response("pin in use", { status: 409 });
-      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number; shield?: boolean }; meta?: RoomMeta };
+      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number; shield?: boolean; reveal?: string }; meta?: RoomMeta };
       let quiz = validateQuiz(body.quiz);
       if (!quiz) return new Response("invalid quiz", { status: 400 });
       const mode = body.settings?.mode === "self" ? "self" : "live";
@@ -189,6 +190,7 @@ export class Room extends DurableObject<Env> {
         track: body.settings?.trackAway === true,
         shield: body.settings?.shield === true,
         autoNext: mode === "self" ? Math.min(10, Math.max(0, Math.round(Number(body.settings?.autoNext) || 0))) : 0,
+        reveal: mode === "self" && (body.settings?.reveal === "end" || body.settings?.reveal === "never") ? body.settings.reveal : "now",
         seed,
         status: "lobby",
         locked: false,
@@ -322,7 +324,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id, at: Date.now() } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, count: players.length + 1, names: this.lobbyNames() }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, showAns: s.reveal ?? "now", count: players.length + 1, names: this.lobbyNames() }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -461,6 +463,7 @@ export class Room extends DurableObject<Env> {
     if (!p || p.kicked) return void ws.close(4000, "kicked");
     if (msg.type === "away") return this.onAway(p, msg);
     if (msg.type === "shot") return this.onShot(p);
+    if (msg.type === "review") return this.onReview(ws, p);
     if (s.mode === "self") return this.onSelfPlayer(ws, p, msg);
     if (msg.type !== "answer") return; // mọi tin khác từ học sinh bị bỏ qua
 
@@ -671,7 +674,7 @@ export class Room extends DurableObject<Env> {
           .prepare(
             "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
-          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0 }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
+          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, reveal: s.reveal ?? "now" }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
       ];
       // Nhiều người chơi trong một lệnh
       const rows = ranked.map((p, i) => {
@@ -857,6 +860,7 @@ export class Room extends DurableObject<Env> {
       track: !!s.track,
       shield: !!s.shield,
       autoNext: s.autoNext ?? 0,
+      showAns: s.reveal ?? "now", // (không đặt tên "reveal": trùng với dữ liệu hiện đáp án trong tin hostReady/rejoined)
       shuffleQ: !!s.shuffleQ,
       shuffleO: !!s.shuffleO,
       pos: s.pos,
@@ -995,6 +999,13 @@ export class Room extends DurableObject<Env> {
     const q = s.quiz[qi];
     const rec = this.ansOf(p.id)[qi] ?? null;
     const rank = this.ranking().findIndex((x) => x.id === p.id) + 1;
+    if (this.hidesAnswers()) {
+      // Giảng viên chọn không cho xem đáp án ngay: không gửi đáp án đúng, đúng/sai, điểm, chuỗi hay hạng (kể cả trong tin gửi cho máy học sinh)
+      return {
+        reveal: { type: "reveal", pos: i, hidden: true, correct: [], explanation: null, count: this.activePlayers().length, stats: {}, self: true },
+        result: { type: "result", pos: i, hidden: true, answered: !!rec },
+      };
+    }
     return {
       reveal: { type: "reveal", pos: i, correct: q.correct, explanation: q.explanation ?? null, count: this.activePlayers().length, stats: {}, self: true },
       result: {
@@ -1013,6 +1024,29 @@ export class Room extends DurableObject<Env> {
     };
   }
 
+  /** Chế độ tự làm và giảng viên chọn không hiện đáp án ngay: học sinh chưa làm xong thì chưa thấy đáp án, đúng/sai, điểm. */
+  private hidesAnswers(): boolean {
+    const s = this.s!;
+    return s.mode === "self" && (s.reveal ?? "now") !== "now";
+  }
+
+  /** Xem lại bài: từng câu theo thứ tự học sinh đã làm, kèm đáp án đúng và giải thích. Chỉ khi đã làm xong (hoặc phòng đã kết thúc) và giảng viên cho phép. */
+  private onReview(ws: WebSocket, p: PlayerState): void {
+    const s = this.s!;
+    if (s.mode !== "self" || (s.reveal ?? "now") === "never") return void safeSend(ws, JSON.stringify({ type: "review", items: null }));
+    if (!p.done && s.status !== "finished") return void safeSend(ws, JSON.stringify({ type: "review", items: null }));
+    const a = this.ansOf(p.id);
+    const upto = p.done ? s.quiz.length : Math.min(s.quiz.length, this.completed(p));
+    const items = [];
+    for (let i = 0; i < upto; i++) {
+      const qi = this.qi(p, i);
+      const q = s.quiz[qi];
+      const r = a[qi] ?? null;
+      items.push({ n: i + 1, qtype: q.type, prompt: q.prompt, options: this.optsFor(p, qi), correct: q.correct, response: r?.response ?? null, ok: r?.correct ?? false, points: r?.points ?? 0, explanation: q.explanation ?? null });
+    }
+    safeSend(ws, JSON.stringify({ type: "review", items }));
+  }
+
   private selfDone(p: PlayerState) {
     const ranked = this.ranking();
     const a = this.ansOf(p.id);
@@ -1029,7 +1063,8 @@ export class Room extends DurableObject<Env> {
   private selfPlayerState(p: PlayerState) {
     const s = this.s!;
     const ranked = this.ranking();
-    const base = { ...this.publicState(), score: p.score, streak: p.streak, rank: ranked.findIndex((x) => x.id === p.id) + 1, answered: false, podium: s.status === "finished" ? this.podium() : null };
+    const mask = this.hidesAnswers() && !p.done && s.status === "running"; // chưa được xem điểm/hạng: không gửi
+    const base = { ...this.publicState(), score: mask ? 0 : p.score, streak: mask ? 0 : p.streak, rank: mask ? 0 : ranked.findIndex((x) => x.id === p.id) + 1, answered: false, podium: s.status === "finished" ? this.podium() : null };
     if (s.status !== "running") return { ...base, question: null, reveal: null, result: null, stage: s.status === "finished" ? "finished" : "waiting" };
     if (p.done) return { ...base, question: null, reveal: null, result: null, stage: "done", done: this.selfDone(p) };
     const i = p.pq ?? -1;

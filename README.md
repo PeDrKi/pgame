@@ -182,6 +182,9 @@ Danh mục được lưu trong bảng `quizzes` (cột `category`, migration `00
 - **Màn hình chờ**: học sinh thấy hình A/B/C/D trôi nhẹ, lời chào, số người chơi, tên những người cùng chờ (cập nhật tức thì, chỉ ở sảnh) và mẹo xoay vòng; thẻ tên ở phòng chờ của giảng viên hiện ra có hiệu ứng. Chỉ dùng CSS, tắt khi bật "giảm chuyển động" của thiết bị.
 - **Vào phòng nhanh**: màn hình chờ có mã QR và nút "Sao chép liên kết" (`/p/<PIN>`); nút "Mã QR" trên thanh đầu trang mở bản cỡ lớn để chiếu cho cả lớp, dùng được cả khi đang chơi. Mã QR vẽ bằng `qrcode-generator` ngay trên máy giảng viên.
 
+## Hiển thị đáp án đúng (chế độ tự làm)
+Khi tạo phòng ở chế độ "Học sinh tự làm bài", giảng viên chọn: hiện ngay sau khi chọn (mặc định), ẩn đến khi học sinh làm xong bài (xong mới thấy điểm và xem lại bài), hoặc ẩn hoàn toàn (chỉ giảng viên xem đáp án trong báo cáo). Ở hai chế độ ẩn, máy chủ không gửi đáp án/đúng sai/điểm/hạng cho học sinh trong lúc làm. Kiểm thử: `node scripts/revealtest.mjs`.
+
 ## Gói miễn phí của Cloudflare
 Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng Việt Nam): Worker 100.000 yêu cầu; Durable Object 100.000 dòng ghi, 5 triệu dòng đọc, 100.000 yêu cầu; D1 100.000 dòng ghi, 5 triệu dòng đọc. Tệp giao diện không bị tính. Vượt thì thao tác bị lỗi đến hết ngày.
 Ước lượng cho lớp 70 người, 20 câu: chế độ cả lớp khoảng 1.600–2.000 lượt ghi mỗi buổi, chế độ tự làm khoảng 3.000 (mỗi học sinh mỗi câu 2 lượt ghi: giao câu và trả lời). Tức hàng chục buổi mỗi ngày. Số thật xem trong dashboard Cloudflare (Durable Objects và D1 → Metrics). Mỗi `setAlarm` và mỗi lần xóa cũng tính là một lượt ghi; vì vậy mã tránh ghi lặp (xem CHANGELOG 2026-12-05).

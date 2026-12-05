@@ -4,6 +4,7 @@ import { Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type Publ
 import { Rich } from "./Math";
 import { ShotShield } from "./ShotShield";
 import { WaitingScreen } from "./Waiting";
+import { ReviewList, type ReviewItem } from "./Review";
 
 type Phase = "join" | "resume" | "wait" | "question" | "answered" | "reveal" | "done" | "final" | "out";
 /** Trạng thái gửi đáp án: đang gửi (chưa có xác nhận từ server) / đã gửi / quá giờ nên không được tính. */
@@ -21,6 +22,7 @@ interface Result {
   streak: number;
   score: number;
   rank: number | null;
+  hidden?: boolean; // giảng viên không cho xem đáp án/điểm ngay: chỉ biết đã ghi nhận hay chưa
 }
 
 const storeKey = (pin: string) => `quiz:player:${pin}`;
@@ -70,6 +72,8 @@ export function Player({ pin }: { pin: string }) {
   const [score, setScore] = useState(0);
   const [self, setSelf] = useState(false); // chế độ tự làm bài: học sinh tự bấm "Câu tiếp"
   const [shield, setShield] = useState(false); // giảng viên bật hạn chế chụp màn hình
+  const [revealMode, setRevealMode] = useState<"now" | "end" | "never">("now"); // khi nào học sinh thấy đáp án đúng (chế độ tự làm)
+  const [review, setReview] = useState<ReviewItem[] | null | undefined>(undefined); // undefined: chưa xin; null: không được xem; mảng: nội dung
   const [autoNext, setAutoNext] = useState(0); // giảng viên bật tự chuyển câu: số giây (0 = tắt)
   const [autoLeft, setAutoLeft] = useState<number | null>(null); // số giây còn lại trước khi tự chuyển
   const [autoStop, setAutoStop] = useState(false); // học sinh bấm "Dừng" ở câu này
@@ -135,6 +139,7 @@ export function Player({ pin }: { pin: string }) {
             setTrack(!!m.track);
             setShield(!!m.shield);
             setAutoNext(Number(m.autoNext) || 0);
+            setRevealMode(m.showAns === "end" || m.showAns === "never" ? m.showAns : "now");
             if (Array.isArray(m.names)) setNames(m.names as string[]);
             if (typeof m.count === "number") setCount(m.count);
             markJoined(m.nickname);
@@ -145,9 +150,10 @@ export function Player({ pin }: { pin: string }) {
             setTrack(!!m.track);
             setShield(!!m.shield);
             setAutoNext(Number(m.autoNext) || 0);
+            setRevealMode(m.showAns === "end" || m.showAns === "never" ? m.showAns : "now");
             flushAway();
             setCompNote(m.comp > 0 ? Math.round(m.comp / 1000) : 0);
-            setScore(m.score);
+            if (typeof m.score === "number") setScore(m.score);
             setCount(m.count);
             if (Array.isArray(m.names)) setNames(m.names as string[]);
             setAdvancing(false);
@@ -222,7 +228,8 @@ export function Player({ pin }: { pin: string }) {
             setRev(m as unknown as RevealInfo);
             setPhase("reveal");
             break;
-          case "result": setRes(m as unknown as Result); setScore(m.score); break;
+          case "result": setRes(m as unknown as Result); if (typeof m.score === "number") setScore(m.score); break;
+          case "review": setReview(Array.isArray(m.items) ? (m.items as ReviewItem[]) : null); break;
           case "done":
             pending.current = null;
             setAdvancing(false);
@@ -280,6 +287,19 @@ export function Player({ pin }: { pin: string }) {
     const t = setTimeout(() => setCompNote(0), 10000);
     return () => clearTimeout(t);
   }, [compNote]);
+
+  // Xem lại bài (chỉ chế độ tự làm, khi giảng viên cho phép): xin server khi bấm, vì danh sách có thể dài
+  const askReview = () => sock.current?.send({ type: "review" });
+  const reviewBlock = !self || revealMode === "never" ? (
+    self ? <p className="muted" style={{ textAlign: "center" }}>Giảng viên không công bố đáp án cho học sinh.</p> : null
+  ) : Array.isArray(review) ? (
+    <ReviewList items={review} />
+  ) : (
+    <div style={{ textAlign: "center" }}>
+      <button className="btn" onClick={askReview}>Xem lại bài và đáp án đúng</button>
+      {review === null ? <p className="warn" role="status">Chưa xem lại được lúc này. Hãy thử lại sau khi làm xong.</p> : null}
+    </div>
+  );
 
   const goNext = () => {
     if (!q || advancing) return;
@@ -431,7 +451,7 @@ export function Player({ pin }: { pin: string }) {
       ) : null}
       <div className="row spread muted">
         <span>{me}</span>
-        <span>{score} điểm</span>
+        {self && revealMode !== "now" && phase !== "done" && phase !== "final" ? <span /> : <span>{score} điểm</span>}
       </div>
 
       {phase === "wait" && <WaitingScreen nick={me || nick} count={count} names={names} track={track} />}
@@ -477,7 +497,14 @@ export function Player({ pin }: { pin: string }) {
 
       {phase === "reveal" && (
         <>
-          {res ? (
+          {res?.hidden ? (
+            <div className="card" style={{ textAlign: "center" }}>
+              <div className="verdict ok" style={{ fontSize: 28 }}>{res.answered ? "Đã ghi nhận đáp án ✓" : "Hết giờ"}</div>
+              <p className="muted">
+                {revealMode === "never" ? "Giảng viên không công bố đáp án cho học sinh." : "Đáp án đúng và điểm sẽ hiện khi bạn làm xong cả bài."}
+              </p>
+            </div>
+          ) : res ? (
             <div className="card" style={{ textAlign: "center" }}>
               <div className={`verdict ${res.correct ? "ok" : "no"}`}>
                 {res.correct ? "Đúng!" : res.answered ? "Chưa đúng" : "Hết giờ"}
@@ -496,7 +523,7 @@ export function Player({ pin }: { pin: string }) {
               <p className="muted">Chuỗi đúng: {res.streak}</p>
             </div>
           ) : <p className="muted">Đang tính điểm…</p>}
-          {rev && q ? (
+          {rev && q && !rev.hidden ? (
             <div className="card correctcard">
               <div className="muted">Đáp án đúng</div>
               {q.options
@@ -539,6 +566,7 @@ export function Player({ pin }: { pin: string }) {
             ) : null}
           </div>
           <p className="muted" style={{ textAlign: "center" }}>Hạng có thể thay đổi khi các bạn khác làm xong. Giữ trang này mở; khi giảng viên kết thúc, kết quả cuối sẽ hiện ra.</p>
+          {reviewBlock}
         </>
       )}
 
@@ -551,6 +579,7 @@ export function Player({ pin }: { pin: string }) {
             <div className="bignum">{score}</div>
             {finalRank ? <p style={{ fontSize: 20, fontWeight: 700 }}>Hạng {finalRank}{podium.length ? "" : ""}</p> : null}
           </div>
+          {reviewBlock}
           <div style={{ textAlign: "center" }}><a className="btn primary" href="/">Chơi tiếp</a></div>
         </>
       )}

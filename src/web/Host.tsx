@@ -197,6 +197,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const [shuffleQ, setShuffleQ] = useState(false);
   const [track, setTrack] = useState(false);
   const [shield, setShield] = useState(false);
+  const [showAns, setShowAns] = useState<"now" | "end" | "never">("now");
   const [dash, setDash] = useState<Dash | null>(null);
   const [prompts, setPrompts] = useState<string[]>([]);
 
@@ -222,6 +223,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             setShuffleQ(!!m.shuffleQ);
             setTrack(!!m.track);
             setShield(!!m.shield);
+            setShowAns(m.showAns === "end" || m.showAns === "never" ? m.showAns : "now");
             if (Array.isArray(m.prompts)) setPrompts(m.prompts);
             if (m.status === "lobby") setStage("lobby");
             else if (m.status === "running") setStage("running");
@@ -318,6 +320,9 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <p className="muted small">
               Chống gian lận đang bật: {[shuffleQ ? (mode === "self" ? "mỗi học sinh một thứ tự câu hỏi" : "đảo thứ tự câu hỏi") : "", shuffleO ? "đảo thứ tự đáp án riêng từng học sinh" : "", track ? "ghi lại việc rời màn hình" : "", shield ? "hạn chế chụp màn hình" : ""].filter(Boolean).join(", ")}.
             </p>
+          ) : null}
+          {mode === "self" && showAns !== "now" ? (
+            <p className="muted small">Đáp án đúng: {showAns === "end" ? "học sinh chỉ thấy sau khi làm xong bài" : "ẩn với học sinh, chỉ giảng viên xem được (trong báo cáo)"}.</p>
           ) : null}
           <div className="card">
             <h3 style={{ marginBottom: 8 }}>Người chơi</h3>
