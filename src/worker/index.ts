@@ -1,6 +1,7 @@
 import { Room } from "./room";
 import { ownerOf, signSession, teacherOf } from "./teachers";
 import { validateQuiz } from "../shared/quiz";
+import { cleanTags, fold, quizSearchText } from "../shared/text";
 export { Room };
 
 export interface Env {
@@ -59,28 +60,72 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
   }
 
   // ----- Kho bộ đề -----
+  const TRASH_MS = 30 * 24 * 3600 * 1000; // đề trong thùng rác được giữ 30 ngày
+  const MAX_QUIZZES = 500;
+  type QuizRow = { id: string; title: string; category: string; tags: string; questions: string; updated_at: number };
+  const tagsOf = (raw: string): string[] => {
+    try { return cleanTags(JSON.parse(raw)) ?? []; } catch { return []; }
+  };
+  const activeCount = async () =>
+    (await db!.prepare("SELECT COUNT(*) AS n FROM quizzes WHERE owner_id = ? AND deleted_at IS NULL").bind(OWNER).first<{ n: number }>())?.n ?? 0;
+
   if (path === "/api/quizzes" && method === "GET") {
     if (!db) return noDb();
+    // Gồm cả đề trong thùng rác (còn hạn) để giao diện hiện số lượng; nx = chưa lập chỉ mục tìm kiếm
     const { results } = await db
-      .prepare("SELECT id, title, category, question_count, updated_at FROM quizzes WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 500")
-      .bind(OWNER)
+      .prepare("SELECT id, title, category, tags, question_count, updated_at, deleted_at, (search_text = '') AS nx FROM quizzes WHERE owner_id = ? AND (deleted_at IS NULL OR deleted_at > ?) ORDER BY updated_at DESC LIMIT 600")
+      .bind(OWNER, Date.now() - TRASH_MS)
       .all();
     return json({ quizzes: results });
   }
   if (path === "/api/quizzes" && method === "POST") {
     if (!db) return noDb();
-    const body = (await req.json().catch(() => ({}))) as { title?: unknown; questions?: unknown; category?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { title?: unknown; questions?: unknown; category?: unknown; tags?: unknown };
     const questions = validateQuiz(body.questions);
     if (!questions) return json({ error: "invalid_quiz" }, 400);
-    const count = await db.prepare("SELECT COUNT(*) AS n FROM quizzes WHERE owner_id = ?").bind(OWNER).first<{ n: number }>();
-    if ((count?.n ?? 0) >= 500) return json({ error: "too_many_quizzes" }, 400);
+    if ((await activeCount()) >= MAX_QUIZZES) return json({ error: "too_many_quizzes" }, 400);
     const id = crypto.randomUUID();
     const now = Date.now();
+    const title = cleanTitle(body.title, "Đề không tên");
+    const category = cleanCategory(body.category) ?? "";
+    const tags = cleanTags(body.tags) ?? [];
     await db
-      .prepare("INSERT INTO quizzes (id, owner_id, title, category, questions, question_count, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)")
-      .bind(id, OWNER, cleanTitle(body.title, "Đề không tên"), cleanCategory(body.category) ?? "", JSON.stringify(questions), questions.length, now, now)
+      .prepare("INSERT INTO quizzes (id, owner_id, title, category, tags, questions, search_text, question_count, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .bind(id, OWNER, title, category, JSON.stringify(tags), JSON.stringify(questions), quizSearchText(title, category, tags, questions), questions.length, now, now)
       .run();
     return json({ id });
+  }
+  // Tìm trong nội dung đề (bỏ dấu, không phân biệt hoa thường; mọi từ phải có mặt). Trả về id các đề khớp.
+  if (path === "/api/quizzes/search" && method === "GET") {
+    if (!db) return noDb();
+    const words = fold(url.searchParams.get("q") ?? "").split(" ").filter((w) => w.length > 0).slice(0, 6);
+    if (words.length === 0 || words.join("").length < 2) return json({ ids: [] });
+    const like = (w: string) => `%${w.replace(/[\\%_]/g, "\\$&")}%`;
+    const { results } = await db
+      .prepare(`SELECT id FROM quizzes WHERE owner_id = ? AND deleted_at IS NULL AND search_text <> '' ${words.map(() => "AND search_text LIKE ? ESCAPE '\\'").join(" ")} LIMIT 300`)
+      .bind(OWNER, ...words.map(like))
+      .all<{ id: string }>();
+    return json({ ids: results.map((r) => r.id) });
+  }
+  // Lập chỉ mục tìm kiếm cho các đề cũ, mỗi lần một ít để không quá tải; giao diện tự gọi lặp lại cho đến khi remaining = 0
+  if (path === "/api/quizzes/reindex" && method === "POST") {
+    if (!db) return noDb();
+    const { results } = await db
+      .prepare("SELECT id, title, category, tags, questions FROM quizzes WHERE owner_id = ? AND search_text = '' LIMIT 8")
+      .bind(OWNER)
+      .all<QuizRow>();
+    const stmts: D1PreparedStatement[] = [];
+    for (const r of results) {
+      let text = " ";
+      try {
+        const qs = validateQuiz(JSON.parse(r.questions));
+        if (qs) text = quizSearchText(r.title, r.category, tagsOf(r.tags), qs) || " ";
+      } catch { /* đề hỏng: để dấu cách để không lặp lại mãi */ }
+      stmts.push(db.prepare("UPDATE quizzes SET search_text = ? WHERE id = ? AND owner_id = ?").bind(text, r.id, OWNER));
+    }
+    if (stmts.length) await db.batch(stmts);
+    const left = await db.prepare("SELECT COUNT(*) AS n FROM quizzes WHERE owner_id = ? AND search_text = ''").bind(OWNER).first<{ n: number }>();
+    return json({ remaining: left?.n ?? 0 });
   }
   // Đổi tên danh mục (to rỗng = bỏ danh mục, đề về "chưa phân loại")
   if (path === "/api/categories/rename" && method === "POST") {
@@ -89,38 +134,86 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
     const from = cleanCategory(body.from);
     const to = cleanCategory(body.to);
     if (!from || to === null) return json({ error: "invalid_category" }, 400);
+    // search_text giữ nguyên (tên danh mục cũ vẫn tìm được đến lần lưu kế tiếp); không ảnh hưởng đến lọc theo danh mục
     const r = await db.prepare("UPDATE quizzes SET category = ? WHERE category = ? AND owner_id = ?").bind(to, from, OWNER).run();
     return json({ changed: r.meta.changes ?? 0 });
+  }
+  // Dọn sạch thùng rác (xóa vĩnh viễn)
+  if (path === "/api/trash/empty" && method === "POST") {
+    if (!db) return noDb();
+    const r = await db.prepare("DELETE FROM quizzes WHERE owner_id = ? AND deleted_at IS NOT NULL").bind(OWNER).run();
+    return json({ removed: r.meta.changes ?? 0 });
+  }
+  const act = path.match(/^\/api\/quizzes\/([\w-]{1,64})\/(restore|copy)$/);
+  if (act && method === "POST") {
+    if (!db) return noDb();
+    const id = act[1];
+    if (act[2] === "restore") {
+      if ((await activeCount()) >= MAX_QUIZZES) return json({ error: "too_many_quizzes" }, 400);
+      const r = await db.prepare("UPDATE quizzes SET deleted_at = NULL WHERE id = ? AND owner_id = ? AND deleted_at > ?").bind(id, OWNER, Date.now() - TRASH_MS).run();
+      return r.meta.changes ? json({ id }) : json({ error: "not_found" }, 404);
+    }
+    // Nhân bản: bản sao nằm cùng danh mục, thêm " (bản sao)" vào tên
+    if ((await activeCount()) >= MAX_QUIZZES) return json({ error: "too_many_quizzes" }, 400);
+    const row = await db.prepare("SELECT title, category, tags, questions, search_text, question_count FROM quizzes WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(id, OWNER).first<{ title: string; category: string; tags: string; questions: string; search_text: string; question_count: number }>();
+    if (!row) return json({ error: "not_found" }, 404);
+    const nid = crypto.randomUUID();
+    const now = Date.now();
+    const suffix = " (bản sao)";
+    await db
+      .prepare("INSERT INTO quizzes (id, owner_id, title, category, tags, questions, search_text, question_count, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .bind(nid, OWNER, row.title.slice(0, 120 - suffix.length) + suffix, row.category, row.tags, row.questions, row.search_text, row.question_count, now, now)
+      .run();
+    return json({ id: nid });
   }
   const qm = path.match(/^\/api\/quizzes\/([\w-]{1,64})$/);
   if (qm) {
     if (!db) return noDb();
     const id = qm[1];
     if (method === "GET") {
-      const row = await db.prepare("SELECT id, title, category, questions, updated_at FROM quizzes WHERE id = ? AND owner_id = ?").bind(id, OWNER).first<{ id: string; title: string; category: string; questions: string; updated_at: number }>();
+      const row = await db.prepare("SELECT id, title, category, tags, questions, updated_at FROM quizzes WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(id, OWNER).first<QuizRow>();
       if (!row) return json({ error: "not_found" }, 404);
-      return json({ id: row.id, title: row.title, category: row.category, updated_at: row.updated_at, questions: JSON.parse(row.questions) });
+      return json({ id: row.id, title: row.title, category: row.category, tags: tagsOf(row.tags), updated_at: row.updated_at, questions: JSON.parse(row.questions) });
     }
     if (method === "PATCH") {
-      // chỉ đổi danh mục, không đụng nội dung đề
-      const body = (await req.json().catch(() => ({}))) as { category?: unknown };
-      const cat = cleanCategory(body.category);
-      if (cat === null) return json({ error: "invalid_category" }, 400);
-      const r = await db.prepare("UPDATE quizzes SET category = ? WHERE id = ? AND owner_id = ?").bind(cat, id, OWNER).run();
-      return r.meta.changes ? json({ id }) : json({ error: "not_found" }, 404);
-    }
-    if (method === "PUT") {
-      const body = (await req.json().catch(() => ({}))) as { title?: unknown; questions?: unknown; category?: unknown };
-      const questions = validateQuiz(body.questions);
-      if (!questions) return json({ error: "invalid_quiz" }, 400);
+      // chỉ đổi danh mục và/hoặc thẻ, không đụng nội dung đề
+      const body = (await req.json().catch(() => ({}))) as { category?: unknown; tags?: unknown };
+      const cat = body.category === undefined ? undefined : cleanCategory(body.category);
+      const tags = body.tags === undefined ? undefined : cleanTags(body.tags);
+      if (cat === null || tags === null || (cat === undefined && tags === undefined)) return json({ error: "invalid_category" }, 400);
       const r = await db
-        .prepare("UPDATE quizzes SET title = ?, category = COALESCE(?, category), questions = ?, question_count = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
-        .bind(cleanTitle(body.title, "Đề không tên"), cleanCategory(body.category), JSON.stringify(questions), questions.length, Date.now(), id, OWNER)
+        .prepare("UPDATE quizzes SET category = COALESCE(?, category), tags = COALESCE(?, tags), search_text = CASE WHEN ? THEN '' ELSE search_text END WHERE id = ? AND owner_id = ? AND deleted_at IS NULL")
+        .bind(cat ?? null, tags === undefined ? null : JSON.stringify(tags), tags !== undefined || cat !== undefined ? 1 : 0, id, OWNER)
         .run();
       return r.meta.changes ? json({ id }) : json({ error: "not_found" }, 404);
     }
+    if (method === "PUT") {
+      const body = (await req.json().catch(() => ({}))) as { title?: unknown; questions?: unknown; category?: unknown; tags?: unknown };
+      const questions = validateQuiz(body.questions);
+      if (!questions) return json({ error: "invalid_quiz" }, 400);
+      const cur = await db.prepare("SELECT category, tags FROM quizzes WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(id, OWNER).first<{ category: string; tags: string }>();
+      if (!cur) return json({ error: "not_found" }, 404);
+      const title = cleanTitle(body.title, "Đề không tên");
+      const category = cleanCategory(body.category) ?? cur.category;
+      const tags = cleanTags(body.tags) ?? tagsOf(cur.tags);
+      await db
+        .prepare("UPDATE quizzes SET title = ?, category = ?, tags = ?, questions = ?, search_text = ?, question_count = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
+        .bind(title, category, JSON.stringify(tags), JSON.stringify(questions), quizSearchText(title, category, tags, questions), questions.length, Date.now(), id, OWNER)
+        .run();
+      return json({ id });
+    }
     if (method === "DELETE") {
-      await db.prepare("DELETE FROM quizzes WHERE id = ? AND owner_id = ?").bind(id, OWNER).run();
+      if (url.searchParams.get("purge") === "1") {
+        // xóa vĩnh viễn: chỉ đề đã nằm trong thùng rác
+        await db.prepare("DELETE FROM quizzes WHERE id = ? AND owner_id = ? AND deleted_at IS NOT NULL").bind(id, OWNER).run();
+        return json({ ok: true });
+      }
+      // xóa mềm: chuyển vào thùng rác, đồng thời dọn các đề đã quá hạn
+      const now = Date.now();
+      await db.batch([
+        db.prepare("UPDATE quizzes SET deleted_at = ? WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(now, id, OWNER),
+        db.prepare("DELETE FROM quizzes WHERE owner_id = ? AND deleted_at IS NOT NULL AND deleted_at < ?").bind(OWNER, now - TRASH_MS),
+      ]);
       return json({ ok: true });
     }
   }
