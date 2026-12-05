@@ -407,3 +407,24 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 .review-opts .mark { font-size: 13px; font-weight: 700; white-space: nowrap; }
 .review-expl { border-top: 1px dashed var(--border); padding-top: 8px; }
 fieldset.field { border: 0; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; min-width: 0; }
+
+/* Kho bộ đề: thẻ, menu ⋯, thùng rác, tìm kiếm */
+.tagbar { margin-top: -4px; }
+.tagchip { cursor: default; font-family: inherit; border: 1px solid var(--border); background: var(--surface); color: inherit; display: inline-flex; align-items: center; gap: 4px; }
+button.tagchip { cursor: pointer; }
+.tagchip.on, button.tagchip:hover { border-color: var(--primary); background: var(--primary-soft); }
+.tagchip button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; }
+.taginput { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; background: var(--bg); min-height: 48px; }
+.taginput input { border: 0; padding: 6px; min-height: 0; width: auto; flex: 1 1 140px; background: transparent; }
+.taginput input:focus { outline: none; }
+.taginput:focus-within { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 1px; }
+.more { position: relative; }
+.more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 190px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); padding: 6px; display: grid; }
+.more-menu button { background: none; border: 0; text-align: left; padding: 10px 12px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; }
+.more-menu button:hover { background: var(--primary-soft); }
+.more-menu button.danger { color: var(--error); }
+.undobar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--primary-soft); }
+.undobar > span { flex: 1 1 220px; }
+.searchrow { gap: 10px; align-items: center; flex-wrap: wrap; }
+.searchrow .search { flex: 1 1 260px; }
+.taginput .tagchip { font-size: 14px; padding: 4px 10px; }

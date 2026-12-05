@@ -5,12 +5,13 @@ import { importQuiz, sampleCsvBlob, SAMPLE_CSV, SAMPLE_MATH_CSV, MAX_QUESTIONS }
 import { DropZone } from "./DropZone";
 import { readQuizFile, titleFromFileName } from "./fileRead";
 import { Rich } from "./Math";
+import { cleanTags } from "../shared/text";
 
 /** Đề đang soạn. `base` là nội dung lần lưu gần nhất, để biết có thay đổi chưa lưu hay không. */
-export interface EditorState { id: string | null; title: string; category: string; text: string; fileName: string; base: string }
-export const snapshot = (title: string, text: string, category = "") => `${title}\u0000${category}\u0000${text}`;
-export const blankEditor = (category = ""): EditorState => ({ id: null, title: "", category, text: "", fileName: "", base: snapshot("", "", category) });
-export const isDirty = (e: EditorState) => snapshot(e.title, e.text, e.category) !== e.base;
+export interface EditorState { id: string | null; title: string; category: string; tags: string[]; text: string; fileName: string; base: string }
+export const snapshot = (title: string, text: string, category = "", tags: string[] = []) => `${title}\u0000${category}\u0000${tags.join("\u0001")}\u0000${text}`;
+export const blankEditor = (category = ""): EditorState => ({ id: null, title: "", category, tags: [], text: "", fileName: "", base: snapshot("", "", category) });
+export const isDirty = (e: EditorState) => snapshot(e.title, e.text, e.category, e.tags) !== e.base;
 
 function downloadTemplate() {
   const url = URL.createObjectURL(sampleCsvBlob());
@@ -24,6 +25,7 @@ function downloadTemplate() {
 interface Props {
   hostKey: string;
   categories: string[];
+  allTags: string[]; // thẻ đang có trong kho, để gợi ý
   state: EditorState;
   setState: (s: EditorState) => void;
   onClose: () => void;
@@ -31,8 +33,8 @@ interface Props {
 }
 
 /** Soạn đề: nhập từ Excel/CSV hoặc dán bảng tính, kiểm tra lỗi ngay, lưu vào kho hoặc tạo phòng luôn. */
-export function Editor({ hostKey, categories, state, setState, onClose, onCreateRoom }: Props) {
-  const { text, title, id, fileName, category } = state;
+export function Editor({ hostKey, categories, allTags, state, setState, onClose, onCreateRoom }: Props) {
+  const { text, title, id, fileName, category, tags } = state;
   const [saved, setSaved] = useState("");
   const [err, setErr] = useState("");
   const [fileErr, setFileErr] = useState("");
@@ -47,7 +49,7 @@ export function Editor({ hostKey, categories, state, setState, onClose, onCreate
     if (!ready) return null;
     setBusy(true);
     try {
-      const body = { title: title.trim() || "Đề không tên", category: category.trim(), questions: report.questions };
+      const body = { title: title.trim() || "Đề không tên", category: category.trim(), tags, questions: report.questions };
       let newId = id;
       if (id) {
         try {
@@ -59,7 +61,7 @@ export function Editor({ hostKey, categories, state, setState, onClose, onCreate
       } else {
         newId = (await api<{ id: string }>("/api/quizzes", hostKey, { method: "POST", body })).id;
       }
-      setState({ ...state, id: newId, base: snapshot(title, text, category) });
+      setState({ ...state, id: newId, base: snapshot(title, text, category, tags) });
       setSaved(id ? "Đã cập nhật đề trong kho." : "Đã lưu vào kho bộ đề.");
       return newId;
     } catch (e) {
@@ -110,6 +112,11 @@ export function Editor({ hostKey, categories, state, setState, onClose, onCreate
             <input type="text" list="quiz-categories" maxLength={40} value={category} onChange={(e) => patch({ category: e.target.value })} placeholder="Ví dụ: Toán, Tiếng Anh… (có thể để trống)" />
             <datalist id="quiz-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
           </label>
+        </div>
+        <div className="field">
+          <span className="label">Thẻ (chương, mức độ, kỳ thi…)</span>
+          <TagInput value={tags} onChange={(t) => patch({ tags: t })} suggestions={allTags} />
+          <span className="muted small">Gõ rồi bấm Enter hoặc dấu phẩy để thêm. Dùng để lọc và tìm đề trong kho. Tối đa 8 thẻ.</span>
         </div>
       </section>
 
@@ -197,5 +204,42 @@ export function Editor({ hostKey, categories, state, setState, onClose, onCreate
         </div>
       </div>
     </>
+  );
+}
+
+/** Ô nhập thẻ: mỗi thẻ là một chip có nút ×; Enter, dấu phẩy hoặc rời ô thì thêm; Backspace khi ô trống thì bỏ thẻ cuối. */
+function TagInput({ value, onChange, suggestions }: { value: string[]; onChange: (t: string[]) => void; suggestions: string[] }) {
+  const [draft, setDraft] = useState("");
+  const add = (raw: string) => {
+    const parts = raw.split(/[,;\n]/);
+    const next = cleanTags([...value, ...parts]);
+    if (next && next.join("\u0001") !== value.join("\u0001")) onChange(next);
+    setDraft("");
+  };
+  return (
+    <div className="taginput">
+      {value.map((t) => (
+        <span key={t} className="chip tagchip">
+          {t}
+          <button type="button" aria-label={`Bỏ thẻ ${t}`} onClick={() => onChange(value.filter((x) => x !== t))}>×</button>
+        </span>
+      ))}
+      <input
+        type="text"
+        list="quiz-tags"
+        maxLength={30}
+        value={draft}
+        disabled={value.length >= 8}
+        placeholder={value.length ? "" : "Ví dụ: Chương 3, Giữa kỳ"}
+        aria-label="Thêm thẻ"
+        onChange={(e) => (/[,;]/.test(e.target.value) ? add(e.target.value) : setDraft(e.target.value))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); if (draft.trim()) add(draft); }
+          else if (e.key === "Backspace" && !draft && value.length) onChange(value.slice(0, -1));
+        }}
+        onBlur={() => { if (draft.trim()) add(draft); }}
+      />
+      <datalist id="quiz-tags">{suggestions.filter((t) => !value.includes(t)).map((t) => <option key={t} value={t} />)}</datalist>
+    </div>
   );
 }

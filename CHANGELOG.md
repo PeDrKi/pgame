@@ -19,6 +19,14 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
   - *Ẩn hoàn toàn, chỉ giảng viên xem được*: học sinh chỉ thấy điểm tổng và số câu đúng khi xong, không có xem lại; đáp án đúng nằm trong báo cáo của giảng viên.
   Ở hai chế độ ẩn, máy chủ không gửi đáp án đúng, đúng/sai, điểm, chuỗi, hạng hay giải thích cho học sinh trong lúc làm (kể cả khi nối lại giữa chừng), nên không thể lấy qua công cụ của trình duyệt. Báo cáo ghi rõ tùy chọn đã dùng. Chế độ cả lớp cùng làm không đổi.
 - `scripts/revealtest.mjs` kiểm thử tùy chọn này (không lộ đáp án, nối lại, xem lại bài, từ chối xem lại khi chưa xong).
+- **Kho bộ đề: thẻ, tìm trong nội dung, thùng rác, sao lưu, nhân bản**
+  - *Thẻ* (chương, mức độ, kỳ thi…): gõ rồi Enter hoặc dấu phẩy trong trình soạn, tối đa 8 thẻ, gợi ý từ thẻ đã dùng, trùng không phân biệt hoa thường/dấu thì bỏ. Thanh thẻ trong kho có số đề, chọn nhiều thẻ để lọc (cần đủ mọi thẻ đã chọn), bấm thẻ trên đề cũng lọc được.
+  - *Tìm trong nội dung*: ô tìm kiếm khớp tên đề, câu hỏi, đáp án, giải thích, danh mục và thẻ; không phân biệt hoa thường và dấu; nhiều từ thì đề phải có đủ các từ; đề khớp nhờ nội dung được đánh dấu "khớp trong nội dung". Thêm sắp xếp (mới sửa / tên A→Z / nhiều câu nhất).
+  - *Thùng rác*: "Xóa" nay chuyển vào thùng rác (có nút Hoàn tác ngay), giữ 30 ngày rồi tự dọn; khôi phục, xóa vĩnh viễn, dọn sạch. Báo cáo các buổi đã chơi không bị ảnh hưởng.
+  - *Tải về / sao lưu*: menu ⋯ → "Tải về (CSV)" cho từng đề (có BOM nên Excel đọc đúng tiếng Việt); nút "Sao lưu cả kho" tải mọi đề (kèm danh mục, thẻ) thành một file `.json`; kéo file này vào kho để khôi phục, đề trùng tên + danh mục + số câu được bỏ qua.
+  - *Nhân bản* đề (thêm " (bản sao)" vào tên).
+  - Giới hạn 500 đề đang dùng mỗi giảng viên.
+  - Cần áp migration `0005_library_tags_trash.sql` (`npm run deploy` đã tự áp dụng; hoặc chạy `npm run db:remote`). `scripts/librarytest.mjs` kiểm thử phần máy chủ.
 
 ### Thay đổi (tiết kiệm lượt ghi của gói miễn phí Cloudflare)
 - Chế độ cả lớp: đáp án của câu hiện tại gộp vào **một dòng**, mỗi lượt trả lời tốn 1 lượt ghi thay vì 2, và chuyển câu không còn xóa từng người (trước đây 70 lượt xóa mỗi câu). Điểm của người vừa trả lời nằm ngay trong dòng đó nên phòng "ngủ" rồi nạp lại vẫn đúng điểm. Đo thử 70 người × 3 câu: khoảng 300 lượt ghi (bản cũ khoảng 700).
@@ -32,6 +40,10 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Tên hiển thị cho mọi người trong phòng: nếu có tên không phù hợp, giảng viên bấm × cạnh tên trong danh sách để loại.
 - Số lần rời màn hình/chụp ảnh có thể thiếu vài lần nếu phòng bị hệ thống thu hồi bộ nhớ đúng lúc chưa kịp ghi (chỉ là tín hiệu tham khảo, không ảnh hưởng điểm).
 - Mã QR trỏ tới địa chỉ bạn đang dùng để mở trang giảng viên (ví dụ `pgame.epuvn.workers.dev`). Chạy thử trên máy (`localhost`) thì điện thoại không quét vào được, vì `localhost` chỉ là chính máy đó.
+- Tìm trong nội dung dùng chỉ mục lập dần: đề cũ (tạo trước bản này) được lập chỉ mục khi mở Kho bộ đề, 8 đề mỗi lượt, nên vài giây đầu có thể chưa tìm thấy hết. Đổi tên danh mục không cập nhật chỉ mục của đề cũ cho đến lần lưu/gắn thẻ kế tiếp (lọc theo danh mục vẫn đúng).
+- Sao lưu là file JSON của riêng PGame (không mở bằng Excel); muốn mở bằng Excel hãy dùng "Tải về (CSV)" từng đề. Chưa có xuất .xlsx.
+- Khôi phục từ sao lưu nhận biết đề trùng theo tên + danh mục + số câu; hai đề khác nhau trùng cả ba thứ này sẽ bị coi là một.
+- Đề trong thùng rác vẫn tính vào kho cho đến khi hết 30 ngày hoặc bị xóa vĩnh viễn, nhưng không tính vào giới hạn 500.
 
 ## 2026-12-03
 
