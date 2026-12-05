@@ -435,7 +435,9 @@ button.tagchip { cursor: pointer; }
 .hkpanel h2 { margin: 0; }
 .hkpanel h3 { margin: 8px 0 4px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .hklist { margin: 0; display: grid; gap: 6px; }
-.hklist > div { display: grid; grid-template-columns: minmax(150px, 40%) 1fr; gap: 10px; align-items: baseline; }
-.hklist dt { white-space: nowrap; } .hklist dd { margin: 0; }
+.hklist > div { display: grid; grid-template-columns: minmax(200px, 46%) 1fr; gap: 10px; align-items: baseline; }
+.hklist dt { line-height: 2; } .hklist dd { margin: 0; }
 .hkbtn { white-space: nowrap; }
 @media (hover: none) { .hkbtn { display: none; } }
+
+.hkfoot { text-align: center; margin-top: auto; padding-top: 16px; }

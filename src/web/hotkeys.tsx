@@ -73,8 +73,21 @@ export function Kbd({ children }: { children: string }) {
 
 export interface HelpGroup { title: string; rows: [keys: string, what: string][] }
 
+/** Phím tắt của học sinh: học sinh chỉ xem được nhóm này; giảng viên xem được tất cả. */
+export const STUDENT_KEYS: HelpGroup[] = [{
+  title: "Học sinh (khi làm bài)",
+  rows: [
+    ["A hoặc B hoặc C hoặc D", "Chọn đáp án theo vị trí đang hiện trên màn hình (không cần Shift)"],
+    ["1 hoặc 2 hoặc 3 hoặc 4", "Chọn đáp án thứ 1–4 (không cần Shift)"],
+    ["Enter hoặc Ctrl+Enter", "Gửi đáp án (câu nhiều đáp án); chế độ tự làm: sang câu tiếp"],
+    ["Space hoặc N", "Chế độ tự làm: sang câu tiếp khi đã xem kết quả"],
+    ["Shift+/", "Mở bảng phím tắt này"],
+    ["Esc", "Đóng bảng"],
+  ],
+}];
+
 /** Bảng liệt kê phím tắt (mở bằng Shift + /, Esc để đóng). */
-export function HotkeyHelp({ groups, onClose }: { groups: HelpGroup[]; onClose: () => void }) {
+export function HotkeyHelp({ groups, onClose, note = true }: { groups: HelpGroup[]; onClose: () => void; note?: boolean }) {
   useHotkeys({ esc: () => onClose() });
   return (
     <div className="qroverlay" role="dialog" aria-modal="true" aria-label="Phím tắt" onClick={onClose}>
@@ -93,7 +106,7 @@ export function HotkeyHelp({ groups, onClose }: { groups: HelpGroup[]; onClose: 
             </dl>
           </section>
         ))}
-        <p className="muted small">Phím tắt không chạy khi đang gõ trong ô nhập. Trình duyệt giữ riêng Ctrl+N/T/W, Ctrl+1…9 nên PGame không dùng.</p>
+        <p className="muted small">Phím tắt không chạy khi đang gõ trong ô nhập, và chỉ dùng được trên máy tính có bàn phím.{note ? " Trình duyệt giữ riêng Ctrl+N/T/W, Ctrl+1…9 nên PGame không dùng." : ""}</p>
         <button className="btn primary" onClick={onClose}>Đóng (Esc)</button>
       </div>
     </div>

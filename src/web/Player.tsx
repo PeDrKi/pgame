@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { openSocket, type Msg } from "./lib";
 import { Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
-import { useHotkeys, type Handler } from "./hotkeys";
+import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type Handler } from "./hotkeys";
 import { ShotShield } from "./ShotShield";
 import { WaitingScreen } from "./Waiting";
 import { ReviewList, type ReviewItem } from "./Review";
@@ -399,7 +399,9 @@ export function Player({ pin }: { pin: string }) {
   keys["enter"] = confirmKey; keys["ctrl+enter"] = confirmKey;
   keys["space"] = () => (phase === "reveal" && self && !advancing ? (goNext(), undefined) : false);
   keys["n"] = keys["shift+n"] = () => (phase === "reveal" && self && !advancing ? (goNext(), undefined) : false);
-  useHotkeys(keys, phase === "question" || phase === "reveal");
+  const [help, setHelp] = useState(false);
+  keys["shift+/"] = () => { setHelp((h) => !h); };
+  useHotkeys(keys); // các phím chọn/chuyển câu tự bỏ qua khi không đúng bước nên bật ở mọi bước
 
   const doJoin = () => {
     const nickname = nick.trim().replace(/\s+/g, " ");
@@ -450,6 +452,8 @@ export function Player({ pin }: { pin: string }) {
         </form>
         {netNotice}
         <a className="link" href="/">Nhập PIN khác</a>
+      <div className="hkfoot hkbtn"><button className="btn sm ghost" onClick={() => setHelp(true)}>Phím tắt (Shift + /)</button></div>
+      {help ? <HotkeyHelp groups={STUDENT_KEYS} note={false} onClose={() => setHelp(false)} /> : null}
       </main>
     );
   }
@@ -604,6 +608,8 @@ export function Player({ pin }: { pin: string }) {
           <div style={{ textAlign: "center" }}><a className="btn primary" href="/">Chơi tiếp</a></div>
         </>
       )}
+      <div className="hkfoot hkbtn"><button className="btn sm ghost" onClick={() => setHelp(true)}>Phím tắt (Shift + /)</button></div>
+      {help ? <HotkeyHelp groups={STUDENT_KEYS} note={false} onClose={() => setHelp(false)} /> : null}
     </main>
   );
 }

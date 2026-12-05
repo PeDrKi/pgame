@@ -11,7 +11,7 @@ import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion
 import { Rich } from "./Math";
 import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
 import { Dots } from "./Waiting";
-import { HotkeyHelp, useHotkeys, type HelpGroup } from "./hotkeys";
+import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type HelpGroup } from "./hotkeys";
 
 const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
@@ -155,17 +155,20 @@ export function Host() {
         {tab === "library" ? <Library hostKey={token} editor={editor} setEditor={setEditor} onCreateRoom={createRoomWith} /> : null}
         {tab === "reports" ? <Reports hostKey={token} /> : null}
       </main>
-      {help ? <HotkeyHelp groups={tab === "library" ? [...MAIN_KEYS, ...(editor ? EDITOR_KEYS : LIBRARY_KEYS)] : tab === "create" ? [...MAIN_KEYS, ...CREATE_KEYS] : MAIN_KEYS} onClose={() => setHelp(false)} /> : null}
+      {help ? <HotkeyHelp groups={ALL_KEYS} onClose={() => setHelp(false)} /> : null}
     </div>
   );
 }
 
 type Tab = "create" | "library" | "reports";
-const MAIN_KEYS: HelpGroup[] = [{ title: "Chung", rows: [["Shift+1", "Tạo phòng"], ["Shift+2", "Kho bộ đề"], ["Shift+3", "Báo cáo"], ["Shift+/", "Mở/đóng bảng phím tắt"]] }];
-const CREATE_KEYS: HelpGroup[] = [{ title: "Tạo phòng", rows: [["Ctrl+Enter", "Tạo phòng (khi đã chọn đề)"]] }];
-const LIBRARY_KEYS: HelpGroup[] = [{ title: "Kho bộ đề", rows: [["/", "Tìm đề"], ["Shift+N", "Soạn đề mới"], ["Esc", "Đóng menu ⋯"]] }];
-const EDITOR_KEYS: HelpGroup[] = [{ title: "Soạn đề", rows: [["Ctrl+S", "Lưu vào kho / cập nhật đề"], ["Ctrl+Enter", "Lưu và tạo phòng"]] }];
-const ROOM_KEYS: HelpGroup[] = [{ title: "Điều khiển phòng", rows: [["Space hoặc Ctrl+Enter", "Bắt đầu / Câu tiếp / Xem kết quả"], ["Ctrl+Enter", "Kết thúc câu đang chạy (cần giữ Ctrl để khỏi bấm nhầm)"], ["Shift+L", "Khóa / mở phòng"], ["Shift+Q", "Phóng to mã QR"], ["Shift+E", "Kết thúc buổi"], ["Shift+/", "Mở/đóng bảng phím tắt"], ["Esc", "Đóng cửa sổ đang mở"]] }];
+const MAIN_KEYS: HelpGroup[] = [{ title: "Giảng viên · chung", rows: [["Shift+1", "Tạo phòng"], ["Shift+2", "Kho bộ đề"], ["Shift+3", "Báo cáo"], ["Shift+/", "Mở/đóng bảng phím tắt"]] }];
+const CREATE_KEYS: HelpGroup[] = [{ title: "Giảng viên · Tạo phòng", rows: [["Ctrl+Enter", "Tạo phòng (khi đã chọn đề)"]] }];
+const LIBRARY_KEYS: HelpGroup[] = [{ title: "Giảng viên · Kho bộ đề", rows: [["/", "Tìm đề"], ["Shift+N", "Soạn đề mới"], ["Esc", "Đóng menu ⋯"]] }];
+const EDITOR_KEYS: HelpGroup[] = [{ title: "Giảng viên · Soạn đề", rows: [["Ctrl+S", "Lưu vào kho / cập nhật đề"], ["Ctrl+Enter", "Lưu và tạo phòng"]] }];
+const ROOM_KEYS: HelpGroup[] = [{ title: "Giảng viên · Điều khiển phòng", rows: [["Space hoặc Ctrl+Enter", "Bắt đầu / Câu tiếp / Xem kết quả"], ["Ctrl+Enter", "Kết thúc câu đang chạy (cần giữ Ctrl để khỏi bấm nhầm)"], ["Shift+L", "Khóa / mở phòng"], ["Shift+Q", "Phóng to mã QR"], ["Shift+E", "Kết thúc buổi"], ["Shift+/", "Mở/đóng bảng phím tắt"], ["Esc", "Đóng cửa sổ đang mở"]] }];
+
+/** Giảng viên xem được toàn bộ phím tắt, gồm cả của học sinh (để hướng dẫn lớp). */
+const ALL_KEYS: HelpGroup[] = [...MAIN_KEYS, ...CREATE_KEYS, ...LIBRARY_KEYS, ...EDITOR_KEYS, ...ROOM_KEYS, ...STUDENT_KEYS];
 
 const TABS: readonly (readonly [Tab, string, IconName])[] = [["create", "Tạo phòng", "play"], ["library", "Kho bộ đề", "book"], ["reports", "Báo cáo", "chart"]];
 
@@ -459,7 +462,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
         </>
       )}
       {showQr ? <QrOverlay url={joinUrl} pin={pin} onClose={() => setShowQr(false)} /> : null}
-      {help ? <HotkeyHelp groups={ROOM_KEYS} onClose={() => setHelp(false)} /> : null}
+      {help ? <HotkeyHelp groups={ALL_KEYS} onClose={() => setHelp(false)} /> : null}
       </main>
     </div>
   );

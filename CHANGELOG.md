@@ -31,6 +31,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
   - Học sinh: `A`-`D` hoặc `1`-`4` chọn đáp án theo vị trí đang hiện (đúng cả khi đáp án bị đảo), `Enter` gửi câu nhiều đáp án, `Enter`/`Space`/`N` sang câu tiếp ở chế độ tự làm.
   - Giảng viên: `Shift+1/2/3` chuyển Tạo phòng / Kho bộ đề / Báo cáo; trong phòng `Space` hoặc `Ctrl+Enter` bắt đầu / câu tiếp / xem kết quả, `Ctrl+Enter` kết thúc câu đang chạy, `Shift+L` khóa/mở phòng, `Shift+Q` mã QR, `Shift+E` kết thúc buổi; ở kho đề `/` tìm và `Shift+N` soạn đề mới; ở trình soạn `Ctrl+S` lưu và `Ctrl+Enter` lưu và tạo phòng; ở Tạo phòng `Ctrl+Enter` tạo phòng.
   - Không dùng các phím trình duyệt giữ riêng (`Ctrl+N/T/W/Tab/1…9`, `Ctrl+Shift+N/T/W`). Phím tắt không chạy khi đang gõ trong ô nhập hoặc khi hộp thoại đang mở; có khoảng chờ 0,7 giây sau mỗi lần đổi bước để lỡ bấm đúp không nhảy hai câu.
+  - Bảng phím tắt: giảng viên mở bằng `Shift+/` hoặc nút "?" ở đầu trang và thấy **toàn bộ** phím tắt (giảng viên + học sinh); học sinh mở bằng `Shift+/` hoặc nút "Phím tắt" ở cuối màn hình và chỉ thấy phần của học sinh.
   - Mã nằm ở `src/web/hotkeys.tsx` (có test `hotkeys.test.ts`).
 
 ### Thay đổi (tiết kiệm lượt ghi của gói miễn phí Cloudflare)
