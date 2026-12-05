@@ -186,11 +186,11 @@ Khi tạo phòng ở chế độ "Học sinh tự làm bài", giảng viên ch�
 
 ## Phím tắt
 
-Bấm **Shift + /** (tức dấu ?) để mở bảng phím tắt theo màn hình đang xem. Phím tắt chỉ có tác dụng trên máy tính có bàn phím, nhận theo vị trí phím (gõ Telex/VNI hay bàn phím khác vẫn đúng), và **không chạy khi đang gõ trong ô nhập** (tên đề, ô tìm, biệt danh, nội dung đề). Đang mở hộp thoại (mã QR, bảng phím tắt) thì chỉ còn Esc.
+Bấm **Shift + /** (tức dấu ?) hoặc nút "?" / "Phím tắt" để mở bảng phím tắt. **Giảng viên** thấy toàn bộ (của giảng viên và của học sinh, để hướng dẫn lớp); **học sinh** chỉ thấy phần của học sinh. Phím tắt chỉ có tác dụng trên máy tính có bàn phím, nhận theo vị trí phím (gõ Telex/VNI hay bàn phím khác vẫn đúng), và **không chạy khi đang gõ trong ô nhập** (tên đề, ô tìm, biệt danh, nội dung đề). Đang mở hộp thoại (mã QR, bảng phím tắt) thì chỉ còn Esc.
 
 | Ai | Phím | Việc |
 |---|---|---|
-| Học sinh (đang làm bài) | `A` `B` `C` `D` hoặc `1`–`4` (có thể kèm Shift) | Chọn đáp án theo vị trí đang hiện trên màn hình (kể cả khi đáp án đã bị đảo). Câu nhiều đáp án: bấm để bật/tắt |
+| Học sinh (đang làm bài) | `A` `B` `C` `D` hoặc `1`–`4` (không cần Shift; có Shift cũng được) | Chọn đáp án theo vị trí đang hiện trên màn hình (kể cả khi đáp án đã bị đảo). Câu nhiều đáp án: bấm để bật/tắt |
 | | `Enter` hoặc `Ctrl+Enter` | Gửi đáp án (câu nhiều đáp án); ở chế độ tự làm, khi đang xem kết quả thì sang câu tiếp |
 | | `Space` hoặc `N` | Chế độ tự làm: sang câu tiếp |
 | Giảng viên (mọi màn hình) | `Shift+1` / `Shift+2` / `Shift+3` | Tạo phòng / Kho bộ đề / Báo cáo |
