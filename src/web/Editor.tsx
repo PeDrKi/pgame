@@ -6,6 +6,7 @@ import { DropZone } from "./DropZone";
 import { readQuizFile, titleFromFileName } from "./fileRead";
 import { Rich } from "./Math";
 import { cleanTags } from "../shared/text";
+import { useHotkeys } from "./hotkeys";
 
 /** Đề đang soạn. `base` là nội dung lần lưu gần nhất, để biết có thay đổi chưa lưu hay không. */
 export interface EditorState { id: string | null; title: string; category: string; tags: string[]; text: string; fileName: string; base: string }
@@ -76,6 +77,12 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
     const nid = await save();
     if (nid) onCreateRoom({ id: nid, title: title.trim() || "Đề không tên", text });
   }
+
+  // Ctrl+S lưu (chặn luôn hộp thoại "Lưu trang" của trình duyệt), Ctrl+Enter lưu và tạo phòng; chạy cả khi đang gõ trong ô nhập
+  useHotkeys({
+    "ctrl+s": () => { if (!busy && ready) void save(); },
+    "ctrl+enter": () => { if (busy || !ready) return false; void saveAndCreate(); },
+  });
 
   async function openFile(files: File[]) {
     const f = files[0];
@@ -200,7 +207,7 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
           </div>
           <button className="btn" disabled={busy || !ready} onClick={() => onCreateRoom({ id, title: title.trim() || "Đề không tên", text })} title="Tạo phòng ngay với đề này, không lưu vào kho">Chỉ tạo phòng</button>
           <button className="btn" disabled={busy || !ready} onClick={() => void save()}>{busy ? "Đang lưu…" : id ? "Cập nhật đề" : "Lưu vào kho"}</button>
-          <button className="btn primary" disabled={busy || !ready} onClick={() => void saveAndCreate()}><Icon name="play" size={16} /> Lưu và tạo phòng</button>
+          <button className="btn primary" disabled={busy || !ready} onClick={() => void saveAndCreate()}><Icon name="play" size={16} /> Lưu và tạo phòng <kbd className="kbd hkbtn" aria-hidden>Ctrl+Enter</kbd></button>
         </div>
       </div>
     </>

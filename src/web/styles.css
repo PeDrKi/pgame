@@ -428,3 +428,14 @@ button.tagchip { cursor: pointer; }
 .searchrow { gap: 10px; align-items: center; flex-wrap: wrap; }
 .searchrow .search { flex: 1 1 260px; }
 .taginput .tagchip { font-size: 14px; padding: 4px 10px; }
+
+/* Phím tắt */
+.kbd { display: inline-block; min-width: 22px; padding: 1px 7px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--surface); font: 600 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center; color: inherit; }
+.hkpanel { text-align: left; max-width: 520px; width: min(92vw, 520px); max-height: 88vh; overflow: auto; display: grid; gap: 10px; }
+.hkpanel h2 { margin: 0; }
+.hkpanel h3 { margin: 8px 0 4px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.hklist { margin: 0; display: grid; gap: 6px; }
+.hklist > div { display: grid; grid-template-columns: minmax(150px, 40%) 1fr; gap: 10px; align-items: baseline; }
+.hklist dt { white-space: nowrap; } .hklist dd { margin: 0; }
+.hkbtn { white-space: nowrap; }
+@media (hover: none) { .hkbtn { display: none; } }

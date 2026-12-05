@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { fetchQuiz, fmtDate, useQuizList, type QuizRow } from "./Library";
 import { importQuiz } from "./quizImport";
 import { keepOptionOrder } from "../shared/shuffle";
+import { useHotkeys } from "./hotkeys";
 
 export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; autoNext: number; reveal: "now" | "end" | "never" }
 export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, autoNext: 0, reveal: "now" });
@@ -53,6 +54,8 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       setDraft({ ...draft, text: d.text, title: d.title, quizId: d.id });
     } catch (e) { setListErr((e as Error).message); } finally { setPickBusy(""); }
   }
+
+  useHotkeys({ "ctrl+enter": () => { if (busy || !hostKey || !ready) return false; void create(); } });
 
   async function create() {
     setErr("");

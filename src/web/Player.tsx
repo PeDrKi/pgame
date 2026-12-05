@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { openSocket, type Msg } from "./lib";
 import { Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
+import { useHotkeys, type Handler } from "./hotkeys";
 import { ShotShield } from "./ShotShield";
 import { WaitingScreen } from "./Waiting";
 import { ReviewList, type ReviewItem } from "./Review";
@@ -379,6 +380,26 @@ export function Player({ pin }: { pin: string }) {
     setPhase("answered");
     trySend();
   };
+
+  // Phím tắt khi làm bài: A-D hoặc 1-4 chọn đáp án theo vị trí đang hiện (kể cả khi đáp án đã bị đảo), Enter hoặc Ctrl+Enter để Gửi (câu nhiều đáp án),
+  // Enter/Space/N hoặc Ctrl+Enter để sang câu tiếp (chế độ tự làm). Không chạy khi đang gõ trong ô nhập.
+  const pickAt = (i: number): boolean | void => {
+    if (!q || phase !== "question" || timeUp || i >= q.options.length) return false;
+    const id = q.options[i].id;
+    if (q.qtype === "multi") setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    else { setPicked([id]); submit([id]); }
+  };
+  const keys: Record<string, Handler> = {};
+  ["a", "b", "c", "d"].forEach((l, i) => { for (const k of [l, `shift+${l}`, String(i + 1), `shift+${i + 1}`]) keys[k] = () => pickAt(i); });
+  const confirmKey: Handler = () => {
+    if (phase === "question" && q?.qtype === "multi" && picked.length > 0 && !timeUp) { submit(picked); return; }
+    if (phase === "reveal" && self && !advancing) { goNext(); return; }
+    return false;
+  };
+  keys["enter"] = confirmKey; keys["ctrl+enter"] = confirmKey;
+  keys["space"] = () => (phase === "reveal" && self && !advancing ? (goNext(), undefined) : false);
+  keys["n"] = keys["shift+n"] = () => (phase === "reveal" && self && !advancing ? (goNext(), undefined) : false);
+  useHotkeys(keys, phase === "question" || phase === "reveal");
 
   const doJoin = () => {
     const nickname = nick.trim().replace(/\s+/g, " ");

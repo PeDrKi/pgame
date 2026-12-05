@@ -184,6 +184,30 @@ Danh mục được lưu trong bảng `quizzes` (cột `category`, migration `00
 ## Hiển thị đáp án đúng (chế độ tự làm)
 Khi tạo phòng ở chế độ "Học sinh tự làm bài", giảng viên chọn: hiện ngay sau khi chọn (mặc định), ẩn đến khi học sinh làm xong bài (xong mới thấy điểm và xem lại bài), hoặc ẩn hoàn toàn (chỉ giảng viên xem đáp án trong báo cáo). Ở hai chế độ ẩn, máy chủ không gửi đáp án/đúng sai/điểm/hạng cho học sinh trong lúc làm. Kiểm thử: `node scripts/revealtest.mjs`.
 
+## Phím tắt
+
+Bấm **Shift + /** (tức dấu ?) để mở bảng phím tắt theo màn hình đang xem. Phím tắt chỉ có tác dụng trên máy tính có bàn phím, nhận theo vị trí phím (gõ Telex/VNI hay bàn phím khác vẫn đúng), và **không chạy khi đang gõ trong ô nhập** (tên đề, ô tìm, biệt danh, nội dung đề). Đang mở hộp thoại (mã QR, bảng phím tắt) thì chỉ còn Esc.
+
+| Ai | Phím | Việc |
+|---|---|---|
+| Học sinh (đang làm bài) | `A` `B` `C` `D` hoặc `1`–`4` (có thể kèm Shift) | Chọn đáp án theo vị trí đang hiện trên màn hình (kể cả khi đáp án đã bị đảo). Câu nhiều đáp án: bấm để bật/tắt |
+| | `Enter` hoặc `Ctrl+Enter` | Gửi đáp án (câu nhiều đáp án); ở chế độ tự làm, khi đang xem kết quả thì sang câu tiếp |
+| | `Space` hoặc `N` | Chế độ tự làm: sang câu tiếp |
+| Giảng viên (mọi màn hình) | `Shift+1` / `Shift+2` / `Shift+3` | Tạo phòng / Kho bộ đề / Báo cáo |
+| | `Shift+/` | Bảng phím tắt |
+| Giảng viên (Tạo phòng) | `Ctrl+Enter` | Tạo phòng |
+| Giảng viên (Kho bộ đề) | `/` | Nhảy vào ô tìm đề |
+| | `Shift+N` | Soạn đề mới |
+| Giảng viên (soạn đề) | `Ctrl+S` | Lưu vào kho / cập nhật (chặn luôn hộp thoại "Lưu trang" của trình duyệt) |
+| | `Ctrl+Enter` | Lưu và tạo phòng |
+| Giảng viên (trong phòng) | `Space` hoặc `Ctrl+Enter` | Bắt đầu (phòng chờ, cần có người chơi) / Câu tiếp / Xem kết quả |
+| | `Ctrl+Enter` | Kết thúc câu đang chạy (phải có Ctrl để khỏi bấm nhầm) |
+| | `Shift+L` | Khóa / mở phòng |
+| | `Shift+Q` | Phóng to mã QR (Esc để đóng) |
+| | `Shift+E` | Kết thúc buổi (có hỏi xác nhận) |
+
+Các lựa chọn khi thiết kế, để không đụng phím của trình duyệt: Chrome/Edge/Firefox giữ riêng `Ctrl+N`, `Ctrl+T`, `Ctrl+W`, `Ctrl+Tab`, `Ctrl+1…9` và `Ctrl+Shift+N/T/W` (trang web không chặn được), còn `Ctrl+S/P/R/F/D/L/U/H/J/K/G/O` có chức năng riêng nên PGame chỉ lấy `Ctrl+S` ở trình soạn đề. Vì vậy giảng viên dùng `Shift+chữ/số` (trình duyệt không chiếm), `Ctrl+Enter` và `Ctrl+S`. Có khoảng chờ 0,7 giây sau mỗi lần đổi bước để lỡ bấm đúp không nhảy hai câu; lệnh câu tiếp/kết thúc câu còn kèm số câu hiện tại nên gửi lặp cũng không có tác dụng thêm.
+
 ## Gói miễn phí của Cloudflare
 Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng Việt Nam): Worker 100.000 yêu cầu; Durable Object 100.000 dòng ghi, 5 triệu dòng đọc, 100.000 yêu cầu; D1 100.000 dòng ghi, 5 triệu dòng đọc. Tệp giao diện không bị tính. Vượt thì thao tác bị lỗi đến hết ngày.
 Ước lượng cho lớp 70 người, 20 câu: chế độ cả lớp khoảng 1.600–2.000 lượt ghi mỗi buổi, chế độ tự làm khoảng 3.000 (mỗi học sinh mỗi câu 2 lượt ghi: giao câu và trả lời). Tức hàng chục buổi mỗi ngày. Số thật xem trong dashboard Cloudflare (Durable Objects và D1 → Metrics). Mỗi `setAlarm` và mỗi lần xóa cũng tính là một lượt ghi; vì vậy mã tránh ghi lặp (xem CHANGELOG 2026-12-05).

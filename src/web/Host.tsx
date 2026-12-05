@@ -11,6 +11,7 @@ import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion
 import { Rich } from "./Math";
 import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
 import { Dots } from "./Waiting";
+import { HotkeyHelp, useHotkeys, type HelpGroup } from "./hotkeys";
 
 const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
@@ -123,6 +124,13 @@ export function Host() {
     login(legacy).then((err) => { if (err) { dropStore(KEY_STORE); setAuth("out"); } });
   }, []);
 
+  // Phím tắt ở màn hình quản lý: Shift+1/2/3 chuyển mục, Shift+/ xem bảng phím tắt
+  const [help, setHelp] = useState(false);
+  useHotkeys({
+    "shift+1": () => setTab("create"), "shift+2": () => setTab("library"), "shift+3": () => setTab("reports"),
+    "shift+/": () => setHelp((h) => !h),
+  }, auth === "in" && !pin);
+
   if (auth === "checking") return <main className="screen center"><p className="muted">Đang kiểm tra đăng nhập…</p></main>;
   if (auth === "out") return <Login message={loginMsg} onLogin={login} />;
   if (pin) return <HostRoom pin={pin} hostKey={token} onLeave={leave} onAuthFail={() => signOut("Phiên đăng nhập không còn hợp lệ, hãy nhập lại mã.")} />;
@@ -138,6 +146,7 @@ export function Host() {
               </button>
             ))}
           </nav>
+          <button className="btn sm ghost hkbtn" onClick={() => setHelp(true)} aria-label="Bảng phím tắt" title="Phím tắt (Shift + /)"><kbd className="kbd">?</kbd></button>
           <button className="btn sm ghost signout" onClick={() => confirm("Đăng xuất khỏi trình duyệt này?") && signOut()}><Icon name="logout" size={18} /><span>Đăng xuất</span></button>
         </div>
       </header>
@@ -146,11 +155,18 @@ export function Host() {
         {tab === "library" ? <Library hostKey={token} editor={editor} setEditor={setEditor} onCreateRoom={createRoomWith} /> : null}
         {tab === "reports" ? <Reports hostKey={token} /> : null}
       </main>
+      {help ? <HotkeyHelp groups={tab === "library" ? [...MAIN_KEYS, ...(editor ? EDITOR_KEYS : LIBRARY_KEYS)] : tab === "create" ? [...MAIN_KEYS, ...CREATE_KEYS] : MAIN_KEYS} onClose={() => setHelp(false)} /> : null}
     </div>
   );
 }
 
 type Tab = "create" | "library" | "reports";
+const MAIN_KEYS: HelpGroup[] = [{ title: "Chung", rows: [["Shift+1", "Tạo phòng"], ["Shift+2", "Kho bộ đề"], ["Shift+3", "Báo cáo"], ["Shift+/", "Mở/đóng bảng phím tắt"]] }];
+const CREATE_KEYS: HelpGroup[] = [{ title: "Tạo phòng", rows: [["Ctrl+Enter", "Tạo phòng (khi đã chọn đề)"]] }];
+const LIBRARY_KEYS: HelpGroup[] = [{ title: "Kho bộ đề", rows: [["/", "Tìm đề"], ["Shift+N", "Soạn đề mới"], ["Esc", "Đóng menu ⋯"]] }];
+const EDITOR_KEYS: HelpGroup[] = [{ title: "Soạn đề", rows: [["Ctrl+S", "Lưu vào kho / cập nhật đề"], ["Ctrl+Enter", "Lưu và tạo phòng"]] }];
+const ROOM_KEYS: HelpGroup[] = [{ title: "Điều khiển phòng", rows: [["Space hoặc Ctrl+Enter", "Bắt đầu / Câu tiếp / Xem kết quả"], ["Ctrl+Enter", "Kết thúc câu đang chạy (cần giữ Ctrl để khỏi bấm nhầm)"], ["Shift+L", "Khóa / mở phòng"], ["Shift+Q", "Phóng to mã QR"], ["Shift+E", "Kết thúc buổi"], ["Shift+/", "Mở/đóng bảng phím tắt"], ["Esc", "Đóng cửa sổ đang mở"]] }];
+
 const TABS: readonly (readonly [Tab, string, IconName])[] = [["create", "Tạo phòng", "play"], ["library", "Kho bộ đề", "book"], ["reports", "Báo cáo", "chart"]];
 
 interface RosterPlayer { id: string; nick: string; connected: boolean; answered: boolean; away?: number; fast?: number; shots?: number }
@@ -263,6 +279,32 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const kickRow = (r: DashRow) => { if (online && confirm(`Loại "${r.nick}" khỏi phòng?`)) send("kick", { playerId: r.id }); };
   const kick = (p: RosterPlayer) => { if (online && confirm(`Loại "${p.nick}" khỏi phòng?`)) send("kick", { playerId: p.id }); };
 
+  // Phím tắt trong phòng. Chuyển bước có khoảng chờ 0,7 giây để lỡ bấm đúp không nhảy hai câu; lệnh next/skip còn kèm số câu hiện tại.
+  const [help, setHelp] = useState(false);
+  const stageAt = useRef(0);
+  useEffect(() => { stageAt.current = Date.now(); }, [stage, qpos]);
+  const settled = () => Date.now() - stageAt.current > 700;
+  const lockToggle = () => { if (!online || (stage !== "lobby" && stage !== "running")) return false; setLocked(!locked); send("lock", { locked: !locked }); };
+  const endNow = () => {
+    if (!online || stage === "finished" || stage === "connecting") return false;
+    if (confirm(mode === "self" ? "Kết thúc buổi làm bài? Học sinh chưa làm xong sẽ bị chốt ở câu đang làm." : "Kết thúc lượt chơi?")) send("end");
+  };
+  const advance = (strong: boolean): boolean | void => {
+    if (!online || !settled()) return false;
+    if (stage === "lobby") { if (count === 0) return false; send("start"); return; }
+    if (stage === "reveal") { send("next", { pos: qpos }); return; }
+    if (stage === "question" && strong) { send("skip", { pos: qpos }); return; }
+    return false;
+  };
+  useHotkeys({
+    space: () => advance(false),
+    "ctrl+enter": () => advance(true),
+    "shift+l": lockToggle,
+    "shift+q": () => { setShowQr(true); },
+    "shift+e": endNow,
+    "shift+/": () => setHelp((h) => !h),
+  }, !authErr);
+
   if (authErr) return <main className="screen center"><p className="error">Phiên đăng nhập không còn hợp lệ (có thể mã giảng viên đã được đổi).</p><button className="btn primary" onClick={onAuthFail}>Đăng nhập lại</button></main>;
 
   return (
@@ -274,6 +316,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <span className="chip big">PIN <strong>{pin}</strong></span>
             <button className="chip big qrchip" onClick={() => setShowQr(true)} aria-label="Mã QR và liên kết vào phòng">Mã QR</button>
             <span className="chip big"><Icon name="users" size={16} /> {count}</span>
+            <button className="chip big hkbtn" onClick={() => setHelp(true)} aria-label="Bảng phím tắt" title="Phím tắt (Shift + /)"><kbd className="kbd">?</kbd></button>
             <span className={online ? "chip big live" : "chip big off"}>{online ? "Đang kết nối" : "Mất kết nối"}</span>
           </div>
           {stage !== "finished" ? (
@@ -416,6 +459,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
         </>
       )}
       {showQr ? <QrOverlay url={joinUrl} pin={pin} onClose={() => setShowQr(false)} /> : null}
+      {help ? <HotkeyHelp groups={ROOM_KEYS} onClose={() => setHelp(false)} /> : null}
       </main>
     </div>
   );
