@@ -60,6 +60,7 @@ export function Player({ pin }: { pin: string }) {
   const [joining, setJoining] = useState(false);
   const [err, setErr] = useState("");
   const [count, setCount] = useState(0);
+  const [names, setNames] = useState<string[]>([]); // tên những người cùng chờ ở sảnh
   const [q, setQ] = useState<PublicQuestion | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [sendState, setSendState] = useState<SendState>("sending");
@@ -134,6 +135,8 @@ export function Player({ pin }: { pin: string }) {
             setTrack(!!m.track);
             setShield(!!m.shield);
             setAutoNext(Number(m.autoNext) || 0);
+            if (Array.isArray(m.names)) setNames(m.names as string[]);
+            if (typeof m.count === "number") setCount(m.count);
             markJoined(m.nickname);
             setPhase("wait");
             break;
@@ -146,6 +149,7 @@ export function Player({ pin }: { pin: string }) {
             setCompNote(m.comp > 0 ? Math.round(m.comp / 1000) : 0);
             setScore(m.score);
             setCount(m.count);
+            if (Array.isArray(m.names)) setNames(m.names as string[]);
             setAdvancing(false);
             if (m.mode === "self") setSelf(true);
             // Chế độ tự làm: quy "giai đoạn của riêng mình" về cùng các nhánh bên dưới
@@ -189,7 +193,10 @@ export function Player({ pin }: { pin: string }) {
             }
             break;
           }
-          case "lobby": setCount(m.count); break;
+          case "lobby":
+            setCount(m.count);
+            if (Array.isArray(m.names)) setNames(m.names as string[]);
+            break;
           case "question": {
             if (m.self) setSelf(true);
             setAdvancing(false);
@@ -427,7 +434,7 @@ export function Player({ pin }: { pin: string }) {
         <span>{score} điểm</span>
       </div>
 
-      {phase === "wait" && <WaitingScreen nick={me || nick} count={count} track={track} />}
+      {phase === "wait" && <WaitingScreen nick={me || nick} count={count} names={names} track={track} />}
 
       {inQuestion && q && (
         <>

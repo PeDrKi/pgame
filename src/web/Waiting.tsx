@@ -22,7 +22,7 @@ const FLOATERS: [number, number, number, number][] = [
  * Màn hình chờ của học sinh: hình A/B/C/D trôi nhẹ phía sau, lời chào, ba chấm nhảy, số người chơi và mẹo xoay vòng.
  * Chỉ dùng CSS (transform/opacity) nên nhẹ cho máy yếu và mạng yếu; tự tắt khi người dùng bật "giảm chuyển động".
  */
-export function WaitingScreen({ nick, count, track }: { nick: string; count: number; track: boolean }) {
+export function WaitingScreen({ nick, count, names, track }: { nick: string; count: number; names: string[]; track: boolean }) {
   const tips = [
     "Trả lời đúng và nhanh sẽ được cộng điểm thưởng.",
     "Điểm thưởng cho tốc độ và chuỗi đúng liên tiếp tùy theo cài đặt của giảng viên.",
@@ -53,6 +53,13 @@ export function WaitingScreen({ nick, count, track }: { nick: string; count: num
           <span key={count} className="wait-num">{count}</span>
           <span className="muted">người chơi trong phòng</span>
         </div>
+        {names.length > 0 ? (
+          <ul className="wait-names" aria-label="Những người đang chờ trong phòng">
+            {names.map((n) => (
+              <li key={n} className={n.toLowerCase() === nick.toLowerCase() ? "me" : ""}>{n}{n.toLowerCase() === nick.toLowerCase() ? " (bạn)" : ""}</li>
+            ))}
+          </ul>
+        ) : null}
         <p key={tip} className="wait-tip muted">💡 {tips[tip]}</p>
       </div>
     </div>

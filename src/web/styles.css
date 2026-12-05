@@ -390,3 +390,6 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 @keyframes wait-bump { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
 @keyframes wait-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .roster li { animation: wait-pop 0.35s ease-out; }
+.wait-names { list-style: none; margin: 0; padding: 4px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 32vh; overflow-y: auto; width: 100%; }
+.wait-names li { background: var(--surface); border: 1px solid var(--border); border-radius: 99px; padding: 3px 12px; font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: wait-pop 0.35s ease-out; }
+.wait-names li.me { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }

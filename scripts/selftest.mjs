@@ -78,7 +78,7 @@ await Promise.all(mid.map(async (p) => { await doQuestion(p, 0); await waitFor(p
 check(fast.every((p) => { const pos = p.w.msgs.filter((m) => m.type === "question").map((m) => m.pos); return pos.every((x, k) => k === 0 || x === pos[k - 1] || x === pos[k - 1] + 1) && Math.max(...pos) === 3; }), "next gửi lặp làm nhảy cách câu");
 check(fast.every((p) => new Set(p.w.msgs.filter((m) => m.type === "question" && m.pos === 3).map((m) => m.endsAt)).size === 1 && new Set(p.w.msgs.filter((m) => m.type === "question" && m.pos === 2).map((m) => m.endsAt)).size === 1), "next gửi lặp làm đồng hồ câu hỏi bị đặt lại");
 check(fast.every((p) => last(p.w, "done")?.total === 4 && last(p.w, "done")?.correct >= 3), "tin hoàn thành sai");
-await sleep(1500);
+await sleep(2600); // bảng theo dõi cập nhật tối đa mỗi 2 giây
 const dash = last(host, "dash");
 console.log(`Bảng: ${dash.finished}/${dash.count} xong, ${dash.connected} đang kết nối; mỗi câu: ${dash.perQ.map((q) => `${q.correct}/${q.answered}`).join(", ")}`);
 check(dash.count === N && dash.finished === fast.length, `bảng: số người xong ${dash.finished} ≠ ${fast.length}`);

@@ -322,7 +322,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id, at: Date.now() } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0 }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, count: players.length + 1, names: this.lobbyNames() }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -356,7 +356,7 @@ export class Room extends DurableObject<Env> {
       p.pStart = Date.now();
       void this.savePlayer(p);
     }
-    safeSend(ws, JSON.stringify({ type: "rejoined", playerId: p.id, nickname: p.nick, comp: comp || undefined, ...this.playerState(p) }));
+    safeSend(ws, JSON.stringify({ type: "rejoined", playerId: p.id, nickname: p.nick, comp: comp || undefined, ...this.playerState(p), names: s.status === "lobby" ? this.lobbyNames() : undefined }));
     this.rosterChanged();
   }
 
@@ -724,7 +724,7 @@ export class Room extends DurableObject<Env> {
     if (s.status === "running") return this.sendDash(); // tự làm: báo thức chỉ để gộp cập nhật bảng theo dõi (mỗi giây một lần)
     if (s.status === "lobby" && this.lobbyDirty) {
       this.lobbyDirty = false;
-      this.broadcast({ type: "lobby", count: this.activePlayers().length });
+      this.broadcast({ type: "lobby", count: this.activePlayers().length, names: this.lobbyNames() });
       this.sendRoster();
     }
   }
@@ -733,9 +733,9 @@ export class Room extends DurableObject<Env> {
 
   private markLobbyDirty(): void {
     // Gộp cập nhật phòng chờ: tối đa ~1 tin chung mỗi giây
-    if (this.s?.status !== "lobby" || this.lobbyDirty || !this.hostOnline()) return;
+    if (this.s?.status !== "lobby" || this.lobbyDirty) return;
     this.lobbyDirty = true;
-    void this.ctx.storage.setAlarm(Date.now() + 1500);
+    void this.ctx.storage.setAlarm(Date.now() + 1000); // gộp: tối đa ~1 tin danh sách mỗi giây dù nhiều người vào cùng lúc
   }
 
   /** Danh sách người chơi cho host: tên, đang kết nối không, đã trả lời câu hiện tại chưa. */
@@ -769,6 +769,11 @@ export class Room extends DurableObject<Env> {
     if (this.s?.status !== "question") return;
     const ids = this.connectedPlayerIds();
     if (ids.length > 0 && ids.every((id) => this.answers.has(id))) await this.reveal();
+  }
+
+  /** Tên những người đang trong phòng (theo thứ tự vào) để học sinh thấy ai cùng chờ ở sảnh. Chỉ gửi tên, không gửi mã người chơi. */
+  private lobbyNames(): string[] {
+    return this.activePlayers().slice(0, MAX_PLAYERS).map((p) => p.nick);
   }
 
   private activePlayers(): PlayerState[] {
