@@ -362,3 +362,31 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 .qrurl { word-break: break-all; text-align: center; }
 .qrchip { cursor: pointer; font: inherit; border: 1px solid var(--border); background: var(--surface); color: inherit; }
 .qrchip:hover { border-color: var(--primary); }
+
+/* Màn hình chờ có hoạt ảnh (chỉ transform/opacity; tự tắt khi bật "giảm chuyển động" nhờ quy tắc chung ở trên) */
+.wait { position: relative; overflow: hidden; min-height: 70vh; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: var(--radius); }
+.wait-bg { position: absolute; inset: 0; pointer-events: none; }
+.wait .fl { position: absolute; bottom: -60px; opacity: 0; line-height: 1; animation: wait-drift linear infinite; will-change: transform, opacity; }
+.fl-0 { color: var(--ans-a); } .fl-1 { color: var(--ans-b); } .fl-2 { color: var(--ans-c); } .fl-3 { color: var(--ans-d); }
+@keyframes wait-drift {
+  0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.22; }
+  85% { opacity: 0.22; }
+  100% { transform: translateY(-85vh) rotate(200deg); opacity: 0; }
+}
+.wait-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px 16px; max-width: 480px; }
+.wait-title { animation: wait-pop 0.5s ease-out both; }
+.wait-hello { font-size: 20px; animation: wait-pop 0.5s 0.15s ease-out both; }
+.wait-hello strong { color: var(--primary); }
+.wait-line { font-size: 18px; font-weight: 600; }
+.wait-count { display: flex; align-items: baseline; gap: 8px; }
+.wait-num { display: inline-block; font-size: 40px; font-weight: 800; color: var(--primary); animation: wait-bump 0.4s ease-out; }
+.wait-tip { min-height: 3em; animation: wait-fade 0.6s ease-out both; }
+.dots { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: wait-dot 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; } .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes wait-dot { 0%, 70%, 100% { transform: translateY(0); opacity: 0.4; } 35% { transform: translateY(-6px); opacity: 1; } }
+@keyframes wait-pop { 0% { transform: scale(0.8); opacity: 0; } 70% { transform: scale(1.06); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes wait-bump { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+@keyframes wait-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.roster li { animation: wait-pop 0.35s ease-out; }

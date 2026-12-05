@@ -3,6 +3,7 @@ import { openSocket, type Msg } from "./lib";
 import { Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
 import { ShotShield } from "./ShotShield";
+import { WaitingScreen } from "./Waiting";
 
 type Phase = "join" | "resume" | "wait" | "question" | "answered" | "reveal" | "done" | "final" | "out";
 /** Trạng thái gửi đáp án: đang gửi (chưa có xác nhận từ server) / đã gửi / quá giờ nên không được tính. */
@@ -426,12 +427,7 @@ export function Player({ pin }: { pin: string }) {
         <span>{score} điểm</span>
       </div>
 
-      {phase === "wait" && (
-        <div className="center screen" style={{ minHeight: "60vh" }}>
-          <h1>Đã vào phòng!</h1>
-          <p className="muted">Chờ giảng viên bắt đầu… ({count} người chơi)</p>
-        </div>
-      )}
+      {phase === "wait" && <WaitingScreen nick={me || nick} count={count} track={track} />}
 
       {inQuestion && q && (
         <>

@@ -10,6 +10,9 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Nút **Mã QR** luôn có trên thanh đầu trang của phòng, nên cho học sinh vào muộn vẫn mở lại được khi đang chơi (cả hai chế độ).
 - Thêm thư viện `qrcode-generator` (chỉ tải khi giảng viên mở phòng, không ảnh hưởng trang học sinh).
 
+- **Màn hình chờ có hoạt ảnh** (học sinh): hình ▲◆●■ đúng màu A/B/C/D trôi nhẹ phía sau, lời chào "Xin chào, <tên>", ba chấm nhảy, số người chơi nhảy số mỗi khi có người vào, và mẹo ngắn xoay vòng mỗi 6 giây (cách tính điểm, mạng yếu vẫn giữ đáp án, lỡ thoát trang thì vào lại được). Phòng chờ của giảng viên: thẻ tên học sinh hiện ra có hiệu ứng, số người nhảy số, "Chưa có ai vào phòng" có chấm nhảy.
+- Hoạt ảnh chỉ dùng CSS (transform/opacity), thêm khoảng 1 KB nén, tự tắt khi thiết bị bật "giảm chuyển động".
+
 ### Thay đổi (tiết kiệm lượt ghi của gói miễn phí Cloudflare)
 - Chế độ cả lớp: đáp án của câu hiện tại gộp vào **một dòng**, mỗi lượt trả lời tốn 1 lượt ghi thay vì 2, và chuyển câu không còn xóa từng người (trước đây 70 lượt xóa mỗi câu). Điểm của người vừa trả lời nằm ngay trong dòng đó nên phòng "ngủ" rồi nạp lại vẫn đúng điểm. Đo thử 70 người × 3 câu: khoảng 300 lượt ghi (bản cũ khoảng 700).
 - "Rời màn hình" và phím chụp màn hình không còn ghi storage ngay từng lần: giá trị nằm trong bộ nhớ và được ghi cùng lượt lưu kế tiếp (trả lời, giao câu, hiện đáp án).

@@ -179,6 +179,7 @@ Thanh công cụ có 3 mục (trên điện thoại nằm ở đáy màn hình):
 
 Danh mục được lưu trong bảng `quizzes` (cột `category`, migration `0003_quiz_category.sql`). Khi đưa lên web, Wrangler sẽ hỏi áp migration: chọn Yes.
 
+- **Màn hình chờ**: học sinh thấy hình A/B/C/D trôi nhẹ, lời chào, số người chơi và mẹo xoay vòng; thẻ tên ở phòng chờ của giảng viên hiện ra có hiệu ứng. Chỉ dùng CSS, tắt khi bật "giảm chuyển động" của thiết bị.
 - **Vào phòng nhanh**: màn hình chờ có mã QR và nút "Sao chép liên kết" (`/p/<PIN>`); nút "Mã QR" trên thanh đầu trang mở bản cỡ lớn để chiếu cho cả lớp, dùng được cả khi đang chơi. Mã QR vẽ bằng `qrcode-generator` ngay trên máy giảng viên.
 
 ## Gói miễn phí của Cloudflare

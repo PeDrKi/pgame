@@ -10,6 +10,7 @@ import { Dashboard, type Dash, type DashRow } from "./Dashboard";
 import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
 import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
+import { Dots } from "./Waiting";
 
 const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
@@ -156,7 +157,7 @@ interface RosterPlayer { id: string; nick: string; connected: boolean; answered:
 
 /** Danh sách người chơi của host, có nút loại. Ở phòng chờ hiện dạng thẻ tên; khi đang chơi hiện thêm trạng thái đã trả lời. */
 function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick: (p: RosterPlayer) => void }) {
-  if (props.players.length === 0) return <p className="muted">Chưa có ai vào phòng.</p>;
+  if (props.players.length === 0) return <p className="muted">Chưa có ai vào phòng<Dots /></p>;
   return (
     <ul className="roster" aria-label="Danh sách người chơi">
       {props.players.map((p) => (
@@ -305,7 +306,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             </button>
           </div>
           <div className="card row spread">
-            <div className="row" style={{ alignItems: "baseline" }}><div className="bignum" style={{ fontSize: 48 }}>{count}</div><div className="muted">người chơi</div></div>
+            <div className="row" style={{ alignItems: "baseline" }}><div key={count} className="bignum wait-num" style={{ fontSize: 48 }}>{count}</div><div className="muted">người chơi</div></div>
             <div className="row">
               <button className="btn" disabled={!online} onClick={() => { setLocked(!locked); send("lock", { locked: !locked }); }}>
                 {locked ? "Mở phòng" : "Khóa phòng"}
