@@ -10,8 +10,15 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Nút **Mã QR** luôn có trên thanh đầu trang của phòng, nên cho học sinh vào muộn vẫn mở lại được khi đang chơi (cả hai chế độ).
 - Thêm thư viện `qrcode-generator` (chỉ tải khi giảng viên mở phòng, không ảnh hưởng trang học sinh).
 
+### Thay đổi (tiết kiệm lượt ghi của gói miễn phí Cloudflare)
+- Chế độ cả lớp: đáp án của câu hiện tại gộp vào **một dòng**, mỗi lượt trả lời tốn 1 lượt ghi thay vì 2, và chuyển câu không còn xóa từng người (trước đây 70 lượt xóa mỗi câu). Điểm của người vừa trả lời nằm ngay trong dòng đó nên phòng "ngủ" rồi nạp lại vẫn đúng điểm. Đo thử 70 người × 3 câu: khoảng 300 lượt ghi (bản cũ khoảng 700).
+- "Rời màn hình" và phím chụp màn hình không còn ghi storage ngay từng lần: giá trị nằm trong bộ nhớ và được ghi cùng lượt lưu kế tiếp (trả lời, giao câu, hiện đáp án).
+- Bảng theo dõi và danh sách phòng chờ chỉ đặt báo thức khi giảng viên đang kết nối; bảng theo dõi cập nhật mỗi 2 giây (trước là 1 giây).
+- Đo thử chế độ tự làm 70 người × 6 câu: khoảng 1.050 lượt ghi, tức khoảng 2 lượt mỗi câu mỗi học sinh.
+
 ### Lưu ý
 - Học sinh quét QR vẫn phải nhập biệt danh rồi bấm "Vào chơi". Ai có liên kết/QR đều vào được, nên nếu cần hãy "Khóa phòng" sau khi đủ người.
+- Số lần rời màn hình/chụp ảnh có thể thiếu vài lần nếu phòng bị hệ thống thu hồi bộ nhớ đúng lúc chưa kịp ghi (chỉ là tín hiệu tham khảo, không ảnh hưởng điểm).
 - Mã QR trỏ tới địa chỉ bạn đang dùng để mở trang giảng viên (ví dụ `pgame.epuvn.workers.dev`). Chạy thử trên máy (`localhost`) thì điện thoại không quét vào được, vì `localhost` chỉ là chính máy đó.
 
 ## 2026-12-03

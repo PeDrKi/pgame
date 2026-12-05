@@ -54,6 +54,8 @@ interface AnswerRec {
   timeBonus: number;
   streakBonus: number;
   correct: boolean;
+  /** Chế độ cả lớp: ảnh chụp điểm/chuỗi của người này ngay sau đáp án, để nạp lại đúng sau khi phòng "ngủ" mà không phải ghi lại cả trạng thái phòng mỗi lần có người trả lời. */
+  ps?: { score: number; streak: number; bestStreak: number; timeMs: number; fast: number };
 }
 
 /** Thông tin để ghi vào D1 khi kết thúc (do Worker cấp lúc tạo phòng). */
@@ -123,6 +125,7 @@ export class Room extends DurableObject<Env> {
   private answers = new Map<string, AnswerRec>(); // đáp án của câu hiện tại, theo playerId
   private rate = new WeakMap<WebSocket, { sec: number; n: number }>();
   private lobbyDirty = false;
+  private legacyAns: string[] = []; // khóa `ans:<id>` của bản cũ cần xóa một lần
   private selfAns = new Map<string, (AnswerRec | null)[]>(); // chế độ tự làm: đáp án của từng người, theo số thứ tự câu TRONG ĐỀ (không phải thứ tự người đó làm)
   private ord = new Map<string, number[]>(); // chế độ tự làm + đảo câu: thứ tự câu của từng người (tính lại từ hạt giống nên không cần lưu)
 
@@ -134,8 +137,20 @@ export class Room extends DurableObject<Env> {
     // Hibernation có thể xóa bộ nhớ: nạp lại trạng thái từ storage
     ctx.blockConcurrencyWhile(async () => {
       this.s = (await ctx.storage.get<RoomState>("state")) ?? null;
-      const stored = await ctx.storage.list<AnswerRec>({ prefix: "ans:" });
-      for (const [k, v] of stored) this.answers.set(k.slice(4), v);
+      // Đáp án câu hiện tại: gộp một dòng (mỗi lượt trả lời chỉ tốn 1 lượt ghi). Bản cũ lưu mỗi người một dòng `ans:<id>`: vẫn nạp được.
+      const blob = await ctx.storage.get<Record<string, AnswerRec>>("ans");
+      if (blob) for (const [id, r] of Object.entries(blob)) this.answers.set(id, r);
+      const legacy = await ctx.storage.list<AnswerRec>({ prefix: "ans:" });
+      for (const [k, v] of legacy) {
+        this.answers.set(k.slice(4), v);
+        this.legacyAns.push(k);
+      }
+      if (this.s && this.s.mode !== "self" && (this.s.status === "question" || this.s.status === "reveal")) {
+        for (const [id, r] of this.answers) {
+          const pl = this.s.players[id];
+          if (pl && r.ps) Object.assign(pl, { score: r.ps.score, streak: r.ps.streak, bestStreak: r.ps.bestStreak, timeMs: r.ps.timeMs, fast: r.ps.fast });
+        }
+      }
       // Chế độ tự làm: tiến độ từng người lưu riêng (mỗi lần trả lời chỉ ghi một dòng nhỏ, không ghi lại cả đề)
       const pls = await ctx.storage.list<{ p: PlayerState; a: (AnswerRec | null)[] }>({ prefix: "pl:" });
       for (const [, v] of pls) {
@@ -488,7 +503,8 @@ export class Room extends DurableObject<Env> {
     p.timeMs = (p.timeMs ?? 0) + elapsedMs;
     p.streak = res.streakAfter;
     p.bestStreak = Math.max(p.bestStreak, p.streak);
-    await this.ctx.storage.put({ [`ans:${playerId}`]: rec, state: s });
+    rec.ps = { score: p.score, streak: p.streak, bestStreak: p.bestStreak, timeMs: p.timeMs ?? 0, fast: p.fast ?? 0 };
+    await this.persistAnswers(); // 1 lượt ghi; không ghi lại cả trạng thái phòng (điểm đã nằm trong `ps`)
 
     // ack không tiết lộ đúng/sai
     safeSend(ws, JSON.stringify({ type: "ack", pos: s.pos }));
@@ -500,12 +516,21 @@ export class Room extends DurableObject<Env> {
 
   // ---------- Máy trạng thái ----------
 
+  private async persistAnswers(): Promise<void> {
+    await this.ctx.storage.put("ans", Object.fromEntries(this.answers));
+  }
+
   private async nextQuestion(): Promise<void> {
     const s = this.s!;
     if (s.pos + 1 >= s.quiz.length) return this.finish();
-    const keys = [...this.answers.keys()].map((k) => `ans:${k}`);
-    if (keys.length) await this.ctx.storage.delete(keys);
-    this.answers.clear();
+    if (this.legacyAns.length) {
+      await this.ctx.storage.delete(this.legacyAns);
+      this.legacyAns = [];
+    }
+    if (this.answers.size) {
+      this.answers.clear();
+      await this.persistAnswers();
+    }
 
     s.pos += 1;
     s.status = "question";
@@ -618,7 +643,7 @@ export class Room extends DurableObject<Env> {
   private async logAnswers(): Promise<void> {
     const s = this.s!;
     if (s.pos < 0) return;
-    await this.ctx.storage.put(`log:${s.pos}`, [...this.answers.entries()]);
+    await this.ctx.storage.put(`log:${s.pos}`, [...this.answers.entries()].map(([id, { ps: _ps, ...r }]) => [id, r]));
   }
 
   /** Ghi buổi chơi vào D1 (kho báo cáo). Ghi lại nhiều lần vẫn ra cùng kết quả. Trả về false nếu lỗi để thử lại. */
@@ -708,9 +733,9 @@ export class Room extends DurableObject<Env> {
 
   private markLobbyDirty(): void {
     // Gộp cập nhật phòng chờ: tối đa ~1 tin chung mỗi giây
-    if (this.s?.status !== "lobby" || this.lobbyDirty) return;
+    if (this.s?.status !== "lobby" || this.lobbyDirty || !this.hostOnline()) return;
     this.lobbyDirty = true;
-    void this.ctx.storage.setAlarm(Date.now() + 1000);
+    void this.ctx.storage.setAlarm(Date.now() + 1500);
   }
 
   /** Danh sách người chơi cho host: tên, đang kết nối không, đã trả lời câu hiện tại chưa. */
@@ -873,13 +898,10 @@ export class Room extends DurableObject<Env> {
     p.awayMs = (p.awayMs ?? 0) + ms;
     const qs = (p.awayQs ??= []);
     if (!qs.includes(qi) && qs.length < 200) qs.push(qi);
-    if (s.mode === "self") {
-      await this.savePlayer(p);
-      this.markDashDirty();
-    } else {
-      await this.save();
-      this.sendRoster();
-    }
+    // Chỉ là tín hiệu tham khảo: không ghi storage ngay (mỗi lần chuyển tab sẽ tốn một lượt ghi, 70 người nhân lên rất nhanh).
+    // Giá trị nằm trong bộ nhớ và được ghi cùng lượt lưu kế tiếp (trả lời/giao câu/hiện đáp án).
+    if (s.mode === "self") this.markDashDirty();
+    else this.sendRoster();
   }
 
   /** Máy học sinh báo vừa bấm phím chụp màn hình / in trang khi đang xem câu hỏi. Chỉ ghi nhận, không trừ điểm. */
@@ -891,13 +913,8 @@ export class Room extends DurableObject<Env> {
     } else if (s.status !== "question" && s.status !== "reveal") return;
     if ((p.shots ?? 0) >= 99) return;
     p.shots = (p.shots ?? 0) + 1;
-    if (s.mode === "self") {
-      await this.savePlayer(p);
-      this.markDashDirty();
-    } else {
-      await this.save();
-      this.sendRoster();
-    }
+    if (s.mode === "self") this.markDashDirty();
+    else this.sendRoster();
   }
 
   // =====================================================================
@@ -1131,12 +1148,16 @@ export class Room extends DurableObject<Env> {
   private markDashDirty(): void {
     if (this.s?.status !== "running") return;
     // Gộp cập nhật bảng theo dõi: tối đa khoảng một lần mỗi giây dù 70 học sinh làm cùng lúc
-    if (this.dashTimer) return;
+    if (this.dashTimer || !this.hostOnline()) return; // không có giảng viên xem thì không cần báo thức (mỗi lần đặt báo thức tốn một lượt ghi)
     this.dashTimer = true;
-    void this.ctx.storage.setAlarm(Date.now() + 1000);
+    void this.ctx.storage.setAlarm(Date.now() + 2000);
   }
 
   private dashTimer = false;
+
+  private hostOnline(): boolean {
+    return this.ctx.getWebSockets().some((w) => w.readyState === 1 && (w.deserializeAttachment() as Attachment | null)?.role === "host");
+  }
 
   private dashData() {
     const s = this.s!;

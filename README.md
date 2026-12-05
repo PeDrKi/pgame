@@ -181,6 +181,10 @@ Danh mục được lưu trong bảng `quizzes` (cột `category`, migration `00
 
 - **Vào phòng nhanh**: màn hình chờ có mã QR và nút "Sao chép liên kết" (`/p/<PIN>`); nút "Mã QR" trên thanh đầu trang mở bản cỡ lớn để chiếu cho cả lớp, dùng được cả khi đang chơi. Mã QR vẽ bằng `qrcode-generator` ngay trên máy giảng viên.
 
+## Gói miễn phí của Cloudflare
+Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng Việt Nam): Worker 100.000 yêu cầu; Durable Object 100.000 dòng ghi, 5 triệu dòng đọc, 100.000 yêu cầu; D1 100.000 dòng ghi, 5 triệu dòng đọc. Tệp giao diện không bị tính. Vượt thì thao tác bị lỗi đến hết ngày.
+Ước lượng cho lớp 70 người, 20 câu: chế độ cả lớp khoảng 1.600–2.000 lượt ghi mỗi buổi, chế độ tự làm khoảng 3.000 (mỗi học sinh mỗi câu 2 lượt ghi: giao câu và trả lời). Tức hàng chục buổi mỗi ngày. Số thật xem trong dashboard Cloudflare (Durable Objects và D1 → Metrics). Mỗi `setAlarm` và mỗi lần xóa cũng tính là một lượt ghi; vì vậy mã tránh ghi lặp (xem CHANGELOG 2026-12-05).
+
 ## Đưa lên GitHub
 
 Bấm đúp `push-github.bat`. Nếu có file `COMMIT_MSG.txt` (mỗi bản cập nhật kèm một file), script dùng nội dung đó làm commit message. Lịch sử thay đổi nằm ở `CHANGELOG.md`. Kho đang để Public nên tuyệt đối không đưa mã bí mật vào code: mã thật chỉ đặt bằng `npx wrangler secret put`, mã chạy máy nằm trong `.dev.vars` (đã bị `.gitignore` chặn).

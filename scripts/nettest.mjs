@@ -52,7 +52,7 @@ const scenarios = {
 };
 await Promise.all(Object.values(scenarios).map((f) => f()));
 console.log(`phòng 1 xong sau ${Math.round((Date.now() - t0) / 1000)}s`);
-await sleep(1500);
+await sleep(2600); // bảng theo dõi cập nhật tối đa mỗi 2 giây
 const d = (n) => row(R1.host, n);
 check(!d("blip")?.offN, "dòng blip: không được tính là mất kết nối");
 check(d("gap6")?.offN === 1 && d("gap6").offSec >= 5 && d("gap6").offSec <= 8, "bảng: gap6 " + J(d("gap6")));
