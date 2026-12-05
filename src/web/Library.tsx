@@ -7,6 +7,7 @@ import { readQuizFile, titleFromFileName } from "./fileRead";
 import { Icon } from "./icons";
 import { importQuiz, questionsToCsv, type QuizQuestion } from "./quizImport";
 import { cleanTags, fold } from "../shared/text";
+import { useHotkeys } from "./hotkeys";
 
 export interface QuizRow { id: string; title: string; category: string; tags: string[]; question_count: number; updated_at: number; deleted_at?: number | null }
 
@@ -124,6 +125,12 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
   const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
   const [backup, setBackup] = useState("");
   const searchSeq = useRef(0);
+
+  // "/" nhảy vào ô tìm; Shift+N soạn đề mới (chỉ khi đang xem danh sách, không phải thùng rác hay trình soạn)
+  useHotkeys({
+    "/": () => { const el = document.querySelector<HTMLInputElement>('.searchrow input[type="search"]'); if (!el) return false; el.focus(); el.select(); },
+    "shift+n": () => { if (view !== "list") return false; setEditor(blankEditor(typeof catSel === "string" ? catSel : "")); },
+  }, !editor);
 
   const cats = useMemo(() => categoriesOf(rows ?? []), [rows]);
   // danh mục đang chọn không còn đề nào (đã đổi tên / bỏ) thì coi như "Tất cả"; suy ra từ dữ liệu nên không bị mất lựa chọn khi đang tải lại

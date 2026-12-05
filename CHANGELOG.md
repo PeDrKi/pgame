@@ -27,6 +27,11 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
   - *Nhân bản* đề (thêm " (bản sao)" vào tên).
   - Giới hạn 500 đề đang dùng mỗi giảng viên.
   - Cần áp migration `0005_library_tags_trash.sql` (`npm run deploy` đã tự áp dụng; hoặc chạy `npm run db:remote`). `scripts/librarytest.mjs` kiểm thử phần máy chủ.
+- **Phím tắt** cho giảng viên và học sinh (chỉ trên máy tính có bàn phím; bấm `Shift+/` để xem bảng phím tắt theo màn hình):
+  - Học sinh: `A`-`D` hoặc `1`-`4` chọn đáp án theo vị trí đang hiện (đúng cả khi đáp án bị đảo), `Enter` gửi câu nhiều đáp án, `Enter`/`Space`/`N` sang câu tiếp ở chế độ tự làm.
+  - Giảng viên: `Shift+1/2/3` chuyển Tạo phòng / Kho bộ đề / Báo cáo; trong phòng `Space` hoặc `Ctrl+Enter` bắt đầu / câu tiếp / xem kết quả, `Ctrl+Enter` kết thúc câu đang chạy, `Shift+L` khóa/mở phòng, `Shift+Q` mã QR, `Shift+E` kết thúc buổi; ở kho đề `/` tìm và `Shift+N` soạn đề mới; ở trình soạn `Ctrl+S` lưu và `Ctrl+Enter` lưu và tạo phòng; ở Tạo phòng `Ctrl+Enter` tạo phòng.
+  - Không dùng các phím trình duyệt giữ riêng (`Ctrl+N/T/W/Tab/1…9`, `Ctrl+Shift+N/T/W`). Phím tắt không chạy khi đang gõ trong ô nhập hoặc khi hộp thoại đang mở; có khoảng chờ 0,7 giây sau mỗi lần đổi bước để lỡ bấm đúp không nhảy hai câu.
+  - Mã nằm ở `src/web/hotkeys.tsx` (có test `hotkeys.test.ts`).
 
 ### Thay đổi (tiết kiệm lượt ghi của gói miễn phí Cloudflare)
 - Chế độ cả lớp: đáp án của câu hiện tại gộp vào **một dòng**, mỗi lượt trả lời tốn 1 lượt ghi thay vì 2, và chuyển câu không còn xóa từng người (trước đây 70 lượt xóa mỗi câu). Điểm của người vừa trả lời nằm ngay trong dòng đó nên phòng "ngủ" rồi nạp lại vẫn đúng điểm. Đo thử 70 người × 3 câu: khoảng 300 lượt ghi (bản cũ khoảng 700).
@@ -41,6 +46,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Số lần rời màn hình/chụp ảnh có thể thiếu vài lần nếu phòng bị hệ thống thu hồi bộ nhớ đúng lúc chưa kịp ghi (chỉ là tín hiệu tham khảo, không ảnh hưởng điểm).
 - Mã QR trỏ tới địa chỉ bạn đang dùng để mở trang giảng viên (ví dụ `pgame.epuvn.workers.dev`). Chạy thử trên máy (`localhost`) thì điện thoại không quét vào được, vì `localhost` chỉ là chính máy đó.
 - Tìm trong nội dung dùng chỉ mục lập dần: đề cũ (tạo trước bản này) được lập chỉ mục khi mở Kho bộ đề, 8 đề mỗi lượt, nên vài giây đầu có thể chưa tìm thấy hết. Đổi tên danh mục không cập nhật chỉ mục của đề cũ cho đến lần lưu/gắn thẻ kế tiếp (lọc theo danh mục vẫn đúng).
+- Phím tắt không có trên điện thoại (không có bàn phím vật lý) và không thay được nút bấm: mọi việc vẫn làm được bằng chuột/cảm ứng. Học sinh dùng bộ gõ tiếng Việt có thể đang ở giữa một chữ khi bấm phím; mã bỏ qua phím khi đang gõ dở (IME).
 - Sao lưu là file JSON của riêng PGame (không mở bằng Excel); muốn mở bằng Excel hãy dùng "Tải về (CSV)" từng đề. Chưa có xuất .xlsx.
 - Khôi phục từ sao lưu nhận biết đề trùng theo tên + danh mục + số câu; hai đề khác nhau trùng cả ba thứ này sẽ bị coi là một.
 - Đề trong thùng rác vẫn tính vào kho cho đến khi hết 30 ngày hoặc bị xóa vĩnh viễn, nhưng không tính vào giới hạn 500.
