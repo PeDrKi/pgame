@@ -105,7 +105,7 @@ export function Reports(props: { hostKey: string }) {
 
         <section className="panel" style={{ overflowX: "auto" }}>
           <div className="panel-head"><h2>Bảng điểm</h2><span className="muted">Xếp theo điểm, bằng điểm thì ai nhanh hơn xếp trên</span></div>
-          <table className="table">
+          <div className="tablewrap"><table className="table">
             <thead><tr><th>Hạng</th><th>Biệt danh</th><th className="num">Điểm</th><th className="num">Thời gian</th><th className="num">Đúng</th><th className="num">Bỏ qua</th>{s.trackAway ? <th className="num" title="Số lần rời màn hình làm bài (tổng thời gian)">Rời màn hình</th> : null}<th className="num" title="Số câu trả lời đúng trong dưới 1 giây">Quá nhanh</th>{s.shield ? <th className="num" title="Số lần bấm phím chụp màn hình hoặc in trang khi xem câu hỏi">Chụp ảnh</th> : null}{s.mode === "self" ? <th className="num" title="Số lần mất kết nối khi đang làm bài (thường do mạng yếu); thời gian đã được bù">Mất mạng</th> : null}</tr></thead>
             <tbody>
               {open.players.map((p) => (
@@ -118,7 +118,7 @@ export function Reports(props: { hostKey: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </section>
 
         <section className="panel">
