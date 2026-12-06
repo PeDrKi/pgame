@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { openSocket, type Msg } from "./lib";
-import { Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
+import { buzz, CountUp, Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
 import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type Handler } from "./hotkeys";
 import { ShotShield } from "./ShotShield";
@@ -386,6 +386,7 @@ export function Player({ pin }: { pin: string }) {
   const pickAt = (i: number): boolean | void => {
     if (!q || phase !== "question" || timeUp || i >= q.options.length) return false;
     const id = q.options[i].id;
+    buzz(12);
     if (q.qtype === "multi") setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     else { setPicked([id]); submit([id]); }
   };
@@ -399,6 +400,11 @@ export function Player({ pin }: { pin: string }) {
   keys["enter"] = confirmKey; keys["ctrl+enter"] = confirmKey;
   keys["space"] = () => (phase === "reveal" && self && !advancing ? (goNext(), undefined) : false);
   keys["n"] = keys["shift+n"] = () => (phase === "reveal" && self && !advancing ? (goNext(), undefined) : false);
+  // rung nhẹ khi chọn và khi có kết quả (chỉ điện thoại hỗ trợ)
+  useEffect(() => {
+    if (!res || res.hidden) return;
+    buzz(res.correct ? [30, 40, 60] : res.answered ? 160 : 60);
+  }, [res]);
   const [help, setHelp] = useState(false);
   keys["shift+/"] = () => { setHelp((h) => !h); };
   useHotkeys(keys); // các phím chọn/chuyển câu tự bỏ qua khi không đúng bước nên bật ở mọi bước
@@ -438,13 +444,16 @@ export function Player({ pin }: { pin: string }) {
   if (phase === "join") {
     return (
       <main className="screen center">
+        <div className="brand big"><span className="logo">P</span> PGame</div>
         <h1>Phòng {pin}</h1>
+        <p className="muted">Nhập biệt danh để vào phòng. Giảng viên và các bạn sẽ thấy tên này.</p>
         <form
           style={{ display: "grid", gap: 12, width: "100%", maxWidth: 360 }}
           onSubmit={(e) => { e.preventDefault(); doJoin(); }}
         >
-          <input value={nick} maxLength={20} placeholder="Biệt danh của bạn" onChange={(e) => setNick(e.target.value)} autoFocus disabled={joining} />
-          <button className="btn primary" disabled={nick.trim() === "" || joining}>
+          <input value={nick} maxLength={20} placeholder="Biệt danh của bạn" aria-label="Biệt danh" autoComplete="nickname" enterKeyHint="go" onChange={(e) => setNick(e.target.value)} autoFocus disabled={joining} />
+          <div className="muted small" style={{ textAlign: "right" }} aria-hidden>{nick.length}/20</div>
+          <button className="btn primary big" disabled={nick.trim() === "" || joining}>
             {joining ? (connected ? "Đang vào phòng…" : "Chờ có mạng để vào phòng…") : connected ? "Vào chơi" : "Vào chơi (gửi khi có mạng)"}
           </button>
           {err ? <p className="error" role="alert">{err}</p> : null}
@@ -498,12 +507,12 @@ export function Player({ pin }: { pin: string }) {
                 options={q.options}
                 selected={picked}
                 disabled={phase === "answered" || timeUp}
-                onPick={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))}
+                onPick={(id) => { buzz(12); setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); }}
               />
               <div className="stickybar"><button className="btn primary big" disabled={phase === "answered" || timeUp || picked.length === 0} onClick={() => submit(picked)}>Gửi</button></div>
             </>
           ) : (
-            <Options options={q.options} selected={picked} disabled={phase === "answered" || timeUp} onPick={(id) => { setPicked([id]); submit([id]); }} />
+            <Options options={q.options} selected={picked} disabled={phase === "answered" || timeUp} onPick={(id) => { buzz(12); setPicked([id]); submit([id]); }} />
           )}
           </div>
           {track && phase === "question" ? <p className="muted small" style={{ textAlign: "center" }}>Hãy ở lại màn hình này khi làm bài: việc rời đi sẽ được ghi lại cho giảng viên.</p> : null}
@@ -531,10 +540,10 @@ export function Player({ pin }: { pin: string }) {
             </div>
           ) : res ? (
             <div className="card" style={{ textAlign: "center" }}>
-              <div className={`verdict ${res.correct ? "ok" : "no"}`}>
+              <div className={`verdict pop ${res.correct ? "ok" : "no"}`}>
                 {res.correct ? "Đúng!" : res.answered ? "Chưa đúng" : "Hết giờ"}
               </div>
-              <div className="bignum">+{res.points}</div>
+              <div className="bignum"><CountUp to={res.points} prefix="+" /></div>
               {res.correct ? (
                 <table className="breakdown">
                   <tbody>
@@ -545,7 +554,7 @@ export function Player({ pin }: { pin: string }) {
                 </table>
               ) : null}
               <p style={{ fontSize: 20, fontWeight: 700 }}>Hạng {res.rank ?? "–"}{rev ? ` / ${rev.count}` : ""}</p>
-              <p className="muted">Chuỗi đúng: {res.streak}</p>
+              {res.streak >= 2 ? <p className="streakchip">🔥 Chuỗi {res.streak} câu đúng liên tiếp</p> : <p className="muted">Chuỗi đúng: {res.streak}</p>}
             </div>
           ) : <p className="muted">Đang tính điểm…</p>}
           {rev && q && !rev.hidden ? (
