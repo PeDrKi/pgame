@@ -212,6 +212,11 @@ Các lựa chọn khi thiết kế, để không đụng phím của trình duy�
 Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng Việt Nam): Worker 100.000 yêu cầu; Durable Object 100.000 dòng ghi, 5 triệu dòng đọc, 100.000 yêu cầu; D1 100.000 dòng ghi, 5 triệu dòng đọc. Tệp giao diện không bị tính. Vượt thì thao tác bị lỗi đến hết ngày.
 Ước lượng cho lớp 70 người, 20 câu: chế độ cả lớp khoảng 1.600–2.000 lượt ghi mỗi buổi, chế độ tự làm khoảng 3.000 (mỗi học sinh mỗi câu 2 lượt ghi: giao câu và trả lời). Tức hàng chục buổi mỗi ngày. Số thật xem trong dashboard Cloudflare (Durable Objects và D1 → Metrics). Mỗi `setAlarm` và mỗi lần xóa cũng tính là một lượt ghi; vì vậy mã tránh ghi lặp (xem CHANGELOG 2026-12-05).
 
+### Cảnh báo hạn mức trong ứng dụng
+Tab **Tạo phòng** có thẻ "Hạn mức miễn phí hôm nay": mức đã dùng (~%) và dự báo buổi sắp tạo, tính theo giới hạn 100.000 lượt ghi/ngày của Durable Object (giới hạn dễ chạm nhất). Bên cạnh có ô **Số người dự kiến** (mặc định 70). Từ 60% có nhắc nhẹ, từ 90% hoặc dự báo vượt 100% có cảnh báo đỏ; phòng chờ cũng hiện dải cảnh báo. Cảnh báo không chặn việc tạo phòng.
+
+Đây là **ước tính** từ lịch sử các buổi đã kết thúc từ 07:00 sáng (cả hai giảng viên, vì chung một tài khoản): không tính buổi đang chạy hoặc bỏ dở, và xóa báo cáo sẽ làm số giảm. Công thức nằm ở `src/shared/usage.ts` (hằng số lấy từ số đo thử, cố ý hơi cao). Hãy đối chiếu với Cloudflare dashboard → Durable Objects → Metrics; nếu lệch nhiều thì chỉnh hai hệ số `perPQ` trong file đó.
+
 ## Đưa lên GitHub
 
 Bấm đúp `push-github.bat`. Nếu có file `COMMIT_MSG.txt` (mỗi bản cập nhật kèm một file), script dùng nội dung đó làm commit message. Lịch sử thay đổi nằm ở `CHANGELOG.md`. Kho đang để Public nên tuyệt đối không đưa mã bí mật vào code: mã thật chỉ đặt bằng `npx wrangler secret put`, mã chạy máy nằm trong `.dev.vars` (đã bị `.gitignore` chặn).
