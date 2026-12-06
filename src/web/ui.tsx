@@ -56,21 +56,53 @@ export function Timer({ q }: { q: PublicQuestion }) {
   if (secs === null) {
     return <div className="timer" title="Không giới hạn thời gian" aria-label="Không giới hạn thời gian">∞</div>;
   }
+  // đổi màu khi sắp hết giờ: vàng khi còn dưới 30%, đỏ và nhấp nháy ở 5 giây cuối
+  const tone = secs <= 5 ? "urgent" : frac <= 0.3 ? "warn" : "";
   return (
     <div>
-      <div className="timer" aria-live="off">{secs}</div>
-      <div className="timebar" aria-hidden><div style={{ width: `${frac * 100}%` }} /></div>
+      <div className={`timer ${tone}`} aria-live="off">{secs}</div>
+      <div className="timebar" aria-hidden><div className={tone} style={{ width: `${frac * 100}%` }} /></div>
     </div>
   );
 }
 
+/** Rung nhẹ trên điện thoại hỗ trợ (Android); bỏ qua khi người dùng chọn giảm chuyển động. */
+export function buzz(pattern: number | number[]) {
+  try {
+    if (typeof navigator === "undefined" || !navigator.vibrate) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    navigator.vibrate(pattern);
+  } catch { /* không hỗ trợ thì thôi */ }
+}
+
+/** Số chạy từ 0 lên giá trị đích (0,7 giây); giảm chuyển động thì hiện luôn. */
+export function CountUp({ to, prefix = "", ms = 700 }: { to: number; prefix?: string; ms?: number }) {
+  const still = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [v, setV] = useState(still || to <= 0 ? to : 0);
+  useEffect(() => {
+    if (still || to <= 0) { setV(to); return; }
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      setV(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <span aria-label={`${prefix}${to}`}>{prefix}{v}</span>;
+}
+
 export function Leaderboard({ rows }: { rows: { nick: string; score: number }[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.score));
   return (
     <div className="lb">
       {rows.map((r, i) => (
-        <div className="line" key={r.nick}>
-          <span>{i + 1}. {r.nick}</span>
-          <span>{r.score}</span>
+        <div className="line" key={r.nick} style={{ "--w": `${Math.round((Math.max(0, r.score) / max) * 100)}%`, animationDelay: `${i * 70}ms` } as any}>
+          <span className="rk" aria-label={`Hạng ${i + 1}`}>{["🥇", "🥈", "🥉"][i] ?? i + 1}</span>
+          <span className="nm">{r.nick}</span>
+          <span className="sc">{r.score}</span>
         </div>
       ))}
     </div>
@@ -112,7 +144,8 @@ export function Options(props: {
       {options.map((o, i) => {
         const st = styleAt(i);
         const isCorrect = reveal?.correct.includes(o.id);
-        const cls = ["opt", selected.includes(o.id) ? "sel" : "", reveal && !isCorrect ? "dim" : ""].join(" ");
+        const answeredOther = !reveal && !!disabled && selected.length > 0 && !selected.includes(o.id); // đã trả lời: mờ các đáp án khác
+        const cls = ["opt", selected.includes(o.id) ? "sel" : "", (reveal && !isCorrect) || answeredOther ? "dim" : ""].join(" ");
         return (
           <button
             key={o.id}

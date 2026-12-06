@@ -33,6 +33,12 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
   - Không dùng các phím trình duyệt giữ riêng (`Ctrl+N/T/W/Tab/1…9`, `Ctrl+Shift+N/T/W`). Phím tắt không chạy khi đang gõ trong ô nhập hoặc khi hộp thoại đang mở; có khoảng chờ 0,7 giây sau mỗi lần đổi bước để lỡ bấm đúp không nhảy hai câu.
   - Bảng phím tắt: giảng viên mở bằng `Shift+/` hoặc nút "?" ở đầu trang và thấy **toàn bộ** phím tắt (giảng viên + học sinh); học sinh mở bằng `Shift+/` hoặc nút "Phím tắt" ở cuối màn hình và chỉ thấy phần của học sinh.
   - Mã nằm ở `src/web/hotkeys.tsx` (có test `hotkeys.test.ts`).
+- **Cải thiện giao diện và trải nghiệm**:
+  - Đồng hồ đếm ngược đổi màu: vàng khi còn dưới 30% thời gian, đỏ và nhấp nháy ở 5 giây cuối (cả màn hình học sinh và giảng viên).
+  - Học sinh: sau khi chọn, các đáp án còn lại mờ đi để biết mình đã chọn gì; nhấn đáp án có hiệu ứng nhấn xuống; rung nhẹ khi chọn và khi có kết quả (điện thoại hỗ trợ, tự tắt nếu bật "giảm chuyển động"); điểm cộng chạy số từ 0 lên, chữ "Đúng!/Chưa đúng" nảy lên; đúng từ 2 câu liên tiếp hiện nhãn "🔥 Chuỗi n câu đúng liên tiếp".
+  - Bảng xếp hạng ở màn hình giảng viên: huy chương 🥇🥈🥉, thanh nền theo tỉ lệ điểm so với người đứng đầu, hiện lần lượt từng dòng.
+  - Trang vào phòng: có logo, hướng dẫn "Nhập biệt danh…", đếm ký tự (x/20), nút Vào chơi lớn, bàn phím di động hiện nút "Đi/Go".
+  - Danh sách người chơi ở phòng chờ: tên mới vào có hiệu ứng xuất hiện.
 - **Tối ưu cho điện thoại và nhiều kiểu màn hình** (điện thoại dọc/ngang, máy tính bảng, máy tính, màn chiếu):
   - Học sinh: thanh số câu + đồng hồ dính ở đầu màn hình khi cuộn; nút **Gửi** (câu nhiều đáp án) và **Câu tiếp** (chế độ tự làm) dính ở đáy, to và dễ bấm bằng ngón cái; đáp án cao hơn trên điện thoại dọc, 2 cột trên máy tính bảng.
   - Giảng viên trong phòng: nút chính (**Bắt đầu**, **Kết thúc câu**, **Câu tiếp**/**Xem kết quả**) dính ở đáy màn hình, không phải cuộn tìm; thanh đầu phòng gọn thành một hàng trên điện thoại (PIN, Mã QR, số người, trạng thái cuộn ngang được).
@@ -53,6 +59,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Số lần rời màn hình/chụp ảnh có thể thiếu vài lần nếu phòng bị hệ thống thu hồi bộ nhớ đúng lúc chưa kịp ghi (chỉ là tín hiệu tham khảo, không ảnh hưởng điểm).
 - Mã QR trỏ tới địa chỉ bạn đang dùng để mở trang giảng viên (ví dụ `pgame.epuvn.workers.dev`). Chạy thử trên máy (`localhost`) thì điện thoại không quét vào được, vì `localhost` chỉ là chính máy đó.
 - Tìm trong nội dung dùng chỉ mục lập dần: đề cũ (tạo trước bản này) được lập chỉ mục khi mở Kho bộ đề, 8 đề mỗi lượt, nên vài giây đầu có thể chưa tìm thấy hết. Đổi tên danh mục không cập nhật chỉ mục của đề cũ cho đến lần lưu/gắn thẻ kế tiếp (lọc theo danh mục vẫn đúng).
+- Rung nhẹ (vibrate) chỉ có trên Android/Chrome; iPhone (Safari) không hỗ trợ nên bỏ qua, không ảnh hưởng gì khác.
 - Các nút chính của giảng viên chuyển xuống đáy màn hình (Bắt đầu, Kết thúc câu, Câu tiếp): nút "Câu tiếp" không còn ở góc trên bên phải như trước. Phím tắt `Space`/`Ctrl+Enter` không đổi. Chỉ kiểm tra bằng Chrome giả lập kích thước điện thoại (360×640, 390×844, 844×390, 768×1024, 1280×800), chưa thử trên iPhone/Android thật nên cần xem thêm trên máy thật, nhất là iOS Safari.
 - Phím tắt không có trên điện thoại (không có bàn phím vật lý) và không thay được nút bấm: mọi việc vẫn làm được bằng chuột/cảm ứng. Học sinh dùng bộ gõ tiếng Việt có thể đang ở giữa một chữ khi bấm phím; mã bỏ qua phím khi đang gõ dở (IME).
 - Sao lưu là file JSON của riêng PGame (không mở bằng Excel); muốn mở bằng Excel hãy dùng "Tải về (CSV)" từng đề. Chưa có xuất .xlsx.
