@@ -441,3 +441,77 @@ button.tagchip { cursor: pointer; }
 @media (hover: none) { .hkbtn { display: none; } }
 
 .hkfoot { text-align: center; margin-top: auto; padding-top: 16px; }
+
+/* ===== Tối ưu cho điện thoại và nhiều kiểu màn hình ===== */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { min-height: 100vh; min-height: 100dvh; -webkit-tap-highlight-color: transparent; }
+.screen, .tapp { min-height: 100vh; min-height: 100dvh; }
+button, .btn, a, summary, label, select { touch-action: manipulation; }
+.screen { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.tmain { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.tap { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; }
+
+/* thanh trên cùng khi làm bài: giờ còn lại luôn thấy dù cuộn trang */
+.qbar { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: 6px 0; box-shadow: -16px 0 0 var(--bg), 16px 0 0 var(--bg); }
+/* nút chính luôn ở đáy màn hình (Gửi, Câu tiếp của học sinh; Bắt đầu, Kết thúc câu, Câu tiếp của giảng viên) */
+.stickybar, .hostact { position: sticky; bottom: 0; z-index: 6; display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); margin-top: auto; background: var(--bg); box-shadow: -16px 0 0 var(--bg), 16px 0 0 var(--bg), 0 -8px 12px -8px rgba(0, 0, 0, 0.22); }
+.stickybar { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+.stickybar .btn, .hostact .btn.big { width: min(100%, 440px); justify-self: center; min-height: 56px; font-size: 18px; }
+.hostact .btn:not(.big) { min-height: 56px; }
+.hostact .btn.big { flex: 1 1 150px; max-width: 440px; }
+
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.tablewrap .table { min-width: 520px; }
+
+/* màn hình cảm ứng: ô nhập >= 16px để iOS không tự phóng to; nút dễ chạm hơn */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: 16px; }
+  .btn.sm { min-height: 44px; }
+  .roster .x { width: 44px; height: 44px; }
+  summary { min-height: 44px; display: flex; align-items: center; }
+}
+
+/* điện thoại dọc */
+@media (max-width: 639px) {
+  .opt { min-height: clamp(60px, 10dvh, 96px); }
+  .hostact { margin-inline: 0; }
+  .roomchips { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; gap: 6px; min-width: 0; scrollbar-width: none; }
+  .roomchips::-webkit-scrollbar { display: none; }
+  .chip.big { font-size: 13px; padding: 4px 10px; white-space: nowrap; flex: none; }
+  .thead:has(.roomchips) .brandname { display: none; }
+  .thead:has(.roomchips) .thead-in { gap: 8px; }
+  .qitem-actions .btn.primary { flex: 1 1 auto; }
+  .qitem-actions .movesel { flex: 1 1 120px; max-width: none; }
+  .phead { align-items: stretch; }
+  .phead .row { width: 100%; }
+  .phead .row .btn { flex: 1 1 auto; }
+  .pinbig { letter-spacing: 0.08em; }
+}
+
+/* điện thoại nằm ngang và màn hình thấp: gọn lại để thấy đủ câu hỏi và đáp án không cần cuộn */
+@media (max-height: 500px) and (orientation: landscape) {
+  .screen { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); gap: 8px; }
+  .prompt { font-size: clamp(18px, 5.2vh, 26px); }
+  .timer { font-size: 28px; }
+  .qbar { padding: 2px 0; }
+  .nocopy { gap: 8px; }
+  .options { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .opt { min-height: 52px; padding: 8px 14px; font-size: 17px; gap: 10px; }
+  .opt .shape { width: 30px; height: 30px; font-size: 16px; }
+  .stickybar, .hostact { padding: 6px 0 max(6px, env(safe-area-inset-bottom)); }
+  .stickybar .btn, .hostact .btn, .hostact .btn.big { min-height: 44px; font-size: 16px; }
+  .pinbig { font-size: clamp(40px, 16vh, 80px); }
+  .thead-in { min-height: 44px; padding-block: 4px; }
+  .tmain { padding-top: 12px; gap: 10px; }
+  .tnav button { flex-direction: row; min-height: 44px; gap: 8px; font-size: 13px; }
+  .tmain { padding-bottom: 100px; }
+}
+/* màn hình lớn (chiếu lớp học): chữ và đáp án to hơn */
+@media (min-width: 1100px) and (min-height: 700px) {
+  .room .options .opt { min-height: 84px; font-size: 24px; }
+}
+/* máy tính bảng và màn hình lớn: đáp án của học sinh to, dễ chạm, lấp đầy chiều cao */
+@media (min-width: 640px) and (min-height: 640px) {
+  .nocopy .options { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .nocopy .opt { min-height: clamp(84px, 16dvh, 160px); font-size: 22px; }
+}

@@ -451,7 +451,7 @@ export function Player({ pin }: { pin: string }) {
           {!connected && fails < 3 ? <p className="muted">Đang kết nối…</p> : null}
         </form>
         {netNotice}
-        <a className="link" href="/">Nhập PIN khác</a>
+        <a className="link tap" href="/">Nhập PIN khác</a>
       <div className="hkfoot hkbtn"><button className="btn sm ghost" onClick={() => setHelp(true)}>Phím tắt (Shift + /)</button></div>
       {help ? <HotkeyHelp groups={STUDENT_KEYS} note={false} onClose={() => setHelp(false)} /> : null}
       </main>
@@ -483,7 +483,7 @@ export function Player({ pin }: { pin: string }) {
 
       {inQuestion && q && (
         <>
-          <div className="row spread">
+          <div className="row spread qbar">
             <span className="muted">Câu {q.pos + 1}/{q.total}</span>
             <Timer q={q} />
           </div>
@@ -500,7 +500,7 @@ export function Player({ pin }: { pin: string }) {
                 disabled={phase === "answered" || timeUp}
                 onPick={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))}
               />
-              <button className="btn primary" disabled={phase === "answered" || timeUp || picked.length === 0} onClick={() => submit(picked)}>Gửi</button>
+              <div className="stickybar"><button className="btn primary big" disabled={phase === "answered" || timeUp || picked.length === 0} onClick={() => submit(picked)}>Gửi</button></div>
             </>
           ) : (
             <Options options={q.options} selected={picked} disabled={phase === "answered" || timeUp} onPick={(id) => { setPicked([id]); submit([id]); }} />
@@ -564,8 +564,8 @@ export function Player({ pin }: { pin: string }) {
           ) : null}
           {rev?.explanation ? <div className="card"><Rich text={rev.explanation} /></div> : null}
           {self ? (
-            <div style={{ textAlign: "center", display: "grid", gap: 8 }}>
-              <button className="btn primary" disabled={advancing} onClick={goNext}>
+            <div className="stickybar" style={{ textAlign: "center", display: "grid", gap: 8 }}>
+              <button className="btn primary big" disabled={advancing} onClick={goNext}>
                 {advancing ? "Đang chuyển…" : (q && q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp →") + (autoLeft ? ` (${autoLeft}s)` : "")}
               </button>
               {autoLeft && !advancing ? <button className="btn sm ghost" onClick={() => { setAutoStop(true); setAutoLeft(null); }}>Dừng tự chuyển câu</button> : null}

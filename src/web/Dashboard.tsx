@@ -88,7 +88,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
             </select>
           </label>
         </div>
-        <table className="table dash-table">
+        <div className="tablewrap"><table className="table dash-table">
           <thead>
             <tr><th>Tên</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Trạng thái</th><th title="Tín hiệu tham khảo: rời màn hình làm bài, trả lời đúng quá nhanh">Cảnh báo</th><th /></tr>
           </thead>
@@ -113,7 +113,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       <div className="card" style={{ display: "grid", gap: 8 }}>

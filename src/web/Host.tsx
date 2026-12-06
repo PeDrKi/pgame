@@ -314,7 +314,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
     <div className="tapp">
       <header className="thead">
         <div className="thead-in">
-          <div className="brand"><span className="logo">P</span> PGame</div>
+          <div className="brand"><span className="logo">P</span> <span className="brandname">PGame</span></div>
           <div className="roomchips">
             <span className="chip big">PIN <strong>{pin}</strong></span>
             <button className="chip big qrchip" onClick={() => setShowQr(true)} aria-label="Mã QR và liên kết vào phòng">Mã QR</button>
@@ -355,12 +355,6 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           </div>
           <div className="card row spread">
             <div className="row" style={{ alignItems: "baseline" }}><div key={count} className="bignum wait-num" style={{ fontSize: 48 }}>{count}</div><div className="muted">người chơi</div></div>
-            <div className="row">
-              <button className="btn" disabled={!online} onClick={() => { setLocked(!locked); send("lock", { locked: !locked }); }}>
-                {locked ? "Mở phòng" : "Khóa phòng"}
-              </button>
-              <button className="btn primary" disabled={count === 0 || !online} onClick={() => send("start")}>{mode === "self" ? "Bắt đầu làm bài" : "Bắt đầu"}</button>
-            </div>
           </div>
           {shuffleQ || shuffleO || track || shield ? (
             <p className="muted small">
@@ -373,6 +367,12 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           <div className="card">
             <h3 style={{ marginBottom: 8 }}>Người chơi</h3>
             <Roster players={roster} showAnswered={false} onKick={kick} />
+          </div>
+          <div className="hostact">
+            <button className="btn" disabled={!online} onClick={() => { setLocked(!locked); send("lock", { locked: !locked }); }}>
+              {locked ? "Mở phòng" : "Khóa phòng"}
+            </button>
+            <button className="btn primary big" disabled={count === 0 || !online} onClick={() => send("start")}>{mode === "self" ? "Bắt đầu làm bài" : "Bắt đầu"}</button>
           </div>
         </>
       )}
@@ -413,14 +413,14 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
               <div style={{ width: `${progress.total ? (100 * progress.answered) / progress.total : 0}%` }} />
             </div>
           </div>
-          <div className="row">
-            <button className="btn" disabled={!online} onClick={() => send("skip", { pos: qpos })}>Kết thúc câu</button>
-            {q.timeLimitSec === null ? <span className="muted">Câu không giới hạn thời gian: tự kết thúc khi mọi người đã trả lời.</span> : null}
-          </div>
+          {q.timeLimitSec === null ? <p className="muted">Câu không giới hạn thời gian: tự kết thúc khi mọi người đã trả lời.</p> : null}
           <details>
             <summary>Người chơi ({roster.length}) — loại người chơi</summary>
             <Roster players={roster} showAnswered onKick={kick} />
           </details>
+          <div className="hostact">
+            <button className="btn primary big" disabled={!online} onClick={() => send("skip", { pos: qpos })}>Kết thúc câu</button>
+          </div>
         </>
       )}
 
@@ -428,7 +428,6 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
         <>
           <div className="row spread">
             <span className="muted">Câu {q.pos + 1}/{q.total}</span>
-            <button className="btn primary" disabled={!online} onClick={() => send("next", { pos: qpos })}>{q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp"}</button>
           </div>
           <h2 className="prompt"><Rich text={q.prompt} /></h2>
           <Options options={q.options} reveal={{ correct: rev.correct, stats: rev.stats }} />
@@ -440,6 +439,9 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <summary>Người chơi ({roster.length}) — loại người chơi</summary>
             <Roster players={roster} showAnswered={false} onKick={kick} />
           </details>
+          <div className="hostact">
+            <button className="btn primary big" disabled={!online} onClick={() => send("next", { pos: qpos })}>{q.pos + 1 >= q.total ? "Xem kết quả" : "Câu tiếp"}</button>
+          </div>
         </>
       )}
 
