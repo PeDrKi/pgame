@@ -46,6 +46,12 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
   - Bảng báo cáo và bảng theo dõi chế độ tự làm cuộn ngang trong khung thay vì làm vỡ trang; danh sách đề ở kho xếp lại gọn trên điện thoại.
   - Hỗ trợ tai thỏ/thanh Home (safe-area), dùng chiều cao thật của màn hình (dvh) để thanh địa chỉ trình duyệt không che nút, ô nhập chữ ≥16px để iPhone không tự phóng to, nút chạm ≥44px, bỏ độ trễ chạm đúp.
 
+- **Cảnh báo hạn mức miễn phí của Cloudflare** (để không bị hết hạn mức giữa buổi dạy):
+  - Tab **Tạo phòng**: thẻ "Hạn mức miễn phí hôm nay" có thanh tiến độ, mức đã dùng hôm nay (~%), dự báo buổi sắp tạo (+% → ~%) theo chế độ chơi, số câu và **số người dự kiến** (nhập được, mặc định 70, máy nhớ lại). Mức 60% trở lên có nhắc nhẹ; từ 90% hoặc dự báo vượt 100% có cảnh báo đỏ nói rõ hậu quả và giờ hạn mức đặt lại (07:00 sáng). Cảnh báo **không chặn** việc tạo phòng.
+  - Phòng chờ: dải cảnh báo ở đầu trang khi hôm nay đã dùng từ 60%.
+  - Máy chủ: `GET /api/usage` cộng ước tính lượt ghi của các buổi đã kết thúc từ 00:00 UTC (cả hai giảng viên, vì chung một tài khoản Cloudflare). Công thức ở `src/shared/usage.ts` (có test, hằng số lấy từ số đo thử và cố ý nhỉnh hơn một chút).
+  - Test mới: `src/shared/usage.test.ts`, `scripts/usagetest.mjs`.
+
 ### Thay đổi (tiết kiệm lượt ghi của gói miễn phí Cloudflare)
 - Chế độ cả lớp: đáp án của câu hiện tại gộp vào **một dòng**, mỗi lượt trả lời tốn 1 lượt ghi thay vì 2, và chuyển câu không còn xóa từng người (trước đây 70 lượt xóa mỗi câu). Điểm của người vừa trả lời nằm ngay trong dòng đó nên phòng "ngủ" rồi nạp lại vẫn đúng điểm. Đo thử 70 người × 3 câu: khoảng 300 lượt ghi (bản cũ khoảng 700).
 - "Rời màn hình" và phím chụp màn hình không còn ghi storage ngay từng lần: giá trị nằm trong bộ nhớ và được ghi cùng lượt lưu kế tiếp (trả lời, giao câu, hiện đáp án).
@@ -64,6 +70,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Phím tắt không có trên điện thoại (không có bàn phím vật lý) và không thay được nút bấm: mọi việc vẫn làm được bằng chuột/cảm ứng. Học sinh dùng bộ gõ tiếng Việt có thể đang ở giữa một chữ khi bấm phím; mã bỏ qua phím khi đang gõ dở (IME).
 - Sao lưu là file JSON của riêng PGame (không mở bằng Excel); muốn mở bằng Excel hãy dùng "Tải về (CSV)" từng đề. Chưa có xuất .xlsx.
 - Khôi phục từ sao lưu nhận biết đề trùng theo tên + danh mục + số câu; hai đề khác nhau trùng cả ba thứ này sẽ bị coi là một.
+- **Con số hạn mức chỉ là ước tính**, không phải đồng hồ thật của Cloudflare: tính từ lịch sử buổi đã kết thúc, theo số đo trên bản giả lập (chưa đo trên Cloudflare thật). Buổi đang chạy hoặc bị bỏ dở không được tính; xóa báo cáo sẽ làm con số giảm; hạn mức của D1 và số yêu cầu Worker không được tính (rủi ro thấp hơn nhiều). Muốn số thật, xem Cloudflare dashboard → Durable Objects → Metrics. Nếu thấy lệch nhiều, báo lại để chỉnh hằng số.
 - Đề trong thùng rác vẫn tính vào kho cho đến khi hết 30 ngày hoặc bị xóa vĩnh viễn, nhưng không tính vào giới hạn 500.
 
 ## 2026-12-03

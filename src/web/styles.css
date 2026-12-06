@@ -540,3 +540,24 @@ button, .btn, a, summary, label, select { touch-action: manipulation; }
 .lb .sc { font-variant-numeric: tabular-nums; font-weight: 800; }
 .roster li { animation: wait-pop .3s both; }
 .screen.center .brand.big { margin-bottom: 4px; }
+
+/* Cảnh báo hạn mức miễn phí */
+.usagebar { display: flex; height: 12px; border-radius: 99px; background: var(--border); overflow: hidden; }
+.usagebar .u-now { background: var(--primary); }
+.usagebar .u-add { background: color-mix(in srgb, var(--primary) 45%, #fff); }
+.usage.warn .usagebar .u-add { background: #f59e0b; }
+.usage.warn .usagebar .u-now { background: #d97706; }
+.usage.danger .usagebar .u-now { background: #b91c1c; }
+.usage.danger .usagebar .u-add { background: var(--error); }
+.usagenums { gap: 6px 18px; align-items: center; flex-wrap: wrap; }
+.expect { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; color: var(--muted); }
+.expect input { width: 84px; min-height: 38px; padding: 4px 10px; }
+.usage-msg { margin: 0; padding: 10px 14px; border-radius: 10px; font-weight: 600; }
+.usage-msg.warn, .usage-banner.warn { background: #fef3c7; color: #78350f; border: 1px solid #f59e0b; }
+.usage-msg.danger, .usage-banner.danger { background: #fee2e2; color: #7f1d1d; border: 1px solid #ef4444; }
+.usage-banner { padding: 10px 14px; border-radius: var(--radius); font-weight: 600; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .usage-msg.warn, :root:not([data-theme="light"]) .usage-banner.warn { background: #451a03; color: #fde68a; border-color: #b45309; }
+  :root:not([data-theme="light"]) .usage-msg.danger, :root:not([data-theme="light"]) .usage-banner.danger { background: #450a0a; color: #fecaca; border-color: #b91c1c; }
+}
+@media (max-width: 639px) { .expect { margin-left: 0; width: 100%; justify-content: space-between; } }

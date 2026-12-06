@@ -6,6 +6,7 @@ import { fetchQuiz, fmtDate, useQuizList, type QuizRow } from "./Library";
 import { importQuiz } from "./quizImport";
 import { keepOptionOrder } from "../shared/shuffle";
 import { useHotkeys } from "./hotkeys";
+import { UsageCard } from "./Usage";
 
 export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; autoNext: number; reveal: "now" | "end" | "never" }
 export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, autoNext: 0, reveal: "now" });
@@ -201,6 +202,8 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
           <input type="text" maxLength={120} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Ví dụ: Toán 5 – Ôn tập chương 3" />
         </label>
       </section>
+
+      <UsageCard hostKey={hostKey} mode={draft.mode} questions={ready ? report.questions.length : 0} />
 
       <div className="actionbar">
         <div className="actionbar-in">

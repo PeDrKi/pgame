@@ -12,6 +12,7 @@ import { Rich } from "./Math";
 import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
 import { Dots } from "./Waiting";
 import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type HelpGroup } from "./hotkeys";
+import { UsageBanner } from "./Usage";
 
 const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
@@ -338,6 +339,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
 
       {stage === "lobby" && (
         <>
+          <UsageBanner hostKey={hostKey} />
           <div className="card pincard joincard">
             <div className="joinpin">
               <p className="muted">Học sinh vào địa chỉ <strong>{location.host}</strong> và nhập mã PIN, hoặc quét mã QR</p>

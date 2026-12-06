@@ -2,6 +2,7 @@ import { Room } from "./room";
 import { ownerOf, signSession, teacherOf } from "./teachers";
 import { validateQuiz } from "../shared/quiz";
 import { cleanTags, fold, quizSearchText } from "../shared/text";
+import { DAILY_ROWS_LIMIT, estimateRows, levelOf, nextReset, pctOf, utcDayStart } from "../shared/usage";
 export { Room };
 
 export interface Env {
@@ -216,6 +217,24 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
       ]);
       return json({ ok: true });
     }
+  }
+
+  // ----- Ước tính mức dùng hạn mức miễn phí hôm nay (tính cả giảng viên khác vì chung một tài khoản Cloudflare) -----
+  if (path === "/api/usage" && method === "GET") {
+    if (!db) return json({ available: false });
+    const now = Date.now();
+    const { results } = await db
+      .prepare("SELECT settings, player_count, played_count, question_count FROM sessions WHERE finished_at >= ?")
+      .bind(utcDayStart(now))
+      .all<{ settings: string; player_count: number; played_count: number; question_count: number }>();
+    let used = 0;
+    for (const r of results) {
+      let mode: "live" | "self" = "live";
+      try { if ((JSON.parse(r.settings) as { mode?: string }).mode === "self") mode = "self"; } catch { /* settings hỏng: coi như cả lớp */ }
+      used += estimateRows(mode, r.player_count, r.played_count || r.question_count);
+    }
+    const pct = pctOf(used);
+    return json({ available: true, limit: DAILY_ROWS_LIMIT, used, pct, level: levelOf(pct), sessions: results.length, resetAt: nextReset(now), now });
   }
 
   // ----- Lịch sử buổi chơi và báo cáo -----
