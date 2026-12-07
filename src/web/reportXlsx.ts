@@ -34,12 +34,12 @@ export function reportSheets(r: Report): Sheet[] {
   ];
 
   const ranking: Cell[][] = [[
-    "Hạng", "Biệt danh", "Điểm", "Tổng thời gian (giây)", "Số câu đúng", "Tỉ lệ đúng (%)", "Chuỗi đúng dài nhất", "Chưa trả lời",
+    "Hạng", "Họ và tên", "MSSV", "Biệt danh", "Điểm", "Tổng thời gian (giây)", "Số câu đúng", "Tỉ lệ đúng (%)", "Chuỗi đúng dài nhất", "Chưa trả lời",
     "Số lần rời màn hình", "Giây rời màn hình", "Số câu đúng dưới 1 giây", "Số lần bấm phím chụp màn hình", "Số lần mất kết nối", "Giây mất kết nối", "Nên xem lại",
   ]];
   for (const p of r.players) {
     ranking.push([
-      p.rank, p.nickname, p.score, p.timeSec, p.correctCount, played ? Math.round((1000 * p.correctCount) / played) / 10 : 0, p.bestStreak, p.unanswered,
+      p.rank, p.name, p.studentId, p.nickname, p.score, p.timeSec, p.correctCount, played ? Math.round((1000 * p.correctCount) / played) / 10 : 0, p.bestStreak, p.unanswered,
       p.awayCount ?? 0, p.awaySec ?? 0, p.fastCount ?? 0, p.shotCount ?? 0, p.offCount ?? 0, p.offSec ?? 0, suspect(p) ? "Có" : "Không",
     ]);
   }
@@ -58,16 +58,16 @@ export function reportSheets(r: Report): Sheet[] {
   }
 
   const qHead = r.questions.map((q) => `Câu ${q.position + 1}`);
-  const picked: Cell[][] = [["Hạng", "Biệt danh", ...qHead]];
-  const points: Cell[][] = [["Hạng", "Biệt danh", ...qHead, "Tổng"]];
+  const picked: Cell[][] = [["Hạng", "Họ và tên", "MSSV", ...qHead]];
+  const points: Cell[][] = [["Hạng", "Họ và tên", "MSSV", ...qHead, "Tổng"]];
   for (const p of r.players) {
-    picked.push([p.rank, p.nickname, ...r.questions.map((q) => { const a = p.answers[q.position]; return a ? `${a.r.map(L).join("+")} ${a.c ? "✓" : "✗"}` : "–"; })]);
-    points.push([p.rank, p.nickname, ...r.questions.map((q) => p.answers[q.position]?.p ?? 0), p.score]);
+    picked.push([p.rank, p.name, p.studentId, ...r.questions.map((q) => { const a = p.answers[q.position]; return a ? `${a.r.map(L).join("+")} ${a.c ? "✓" : "✗"}` : "–"; })]);
+    points.push([p.rank, p.name, p.studentId, ...r.questions.map((q) => p.answers[q.position]?.p ?? 0), p.score]);
   }
 
   return [
     { name: "Tổng quan", rows: overview, header: false, widths: [28, 70] },
-    { name: "Xếp hạng", rows: ranking, widths: [7, 22, 9, 14, 11, 12, 14, 12, 14, 14, 16, 18, 14, 14, 12] },
+    { name: "Xếp hạng", rows: ranking, widths: [7, 26, 14, 16, 9, 14, 11, 12, 14, 12, 14, 14, 16, 18, 14, 14, 12] },
     { name: "Theo câu hỏi", rows: perQ, widths: [6, 60, 36, 12, 12, 12, 12, 16] },
     { name: "Đáp án đã chọn", rows: picked },
     { name: "Điểm từng câu", rows: points },

@@ -1,6 +1,8 @@
 // Kiểm tra kho đề: thẻ, tìm trong nội dung (không dấu), thùng rác/khôi phục/xóa vĩnh viễn, nhân bản, lập chỉ mục đề cũ, giới hạn.
 // Cần: `npm run dev` đang chạy (đã áp dụng migration 0005), .dev.vars có HOST_SECRET (và HOST_SECRET_2 cho phần tách biệt).
 import { execSync } from "node:child_process";
+// Khi chạy qua `npm run e2e`, dữ liệu thử nằm ở thư mục riêng (E2E_STATE); chạy tay với `npm run dev` thì dùng dữ liệu mặc định.
+const PERSIST = process.env.E2E_STATE ? ` --persist-to "${process.env.E2E_STATE}"` : "";
 const HTTP = process.env.BASE ?? "http://localhost:8787";
 const K1 = process.env.HOST_SECRET ?? "dev-secret";
 const K2 = process.env.HOST_SECRET_2 ?? "dev-secret-2";
@@ -56,7 +58,7 @@ check((await call(K1, `/api/quizzes/${b}`, "PATCH", { category: 5 })).status ===
 
 // 4. Đề cũ (search_text rỗng) được lập chỉ mục theo lô 8
 for (let i = 0; i < 11; i++) await call(K1, "/api/quizzes", "POST", { title: "Đề cũ " + i, questions: [Q("Câu về quang hợp " + i)] });
-execSync(`npx wrangler d1 execute quiz-db --local --command "UPDATE quizzes SET search_text='' WHERE title LIKE 'Đề cũ%'"`, { stdio: "pipe" });
+execSync(`npx wrangler d1 execute quiz-db --local${PERSIST} --command "UPDATE quizzes SET search_text='' WHERE title LIKE 'Đề cũ%'"`, { stdio: "pipe" });
 list = (await J(await call(K1, "/api/quizzes"))).quizzes;
 check(list.filter((r) => r.nx).length === 11, "đề cũ phải ở trạng thái nx: " + list.filter((r) => r.nx).length);
 const r1 = (await J(await call(K1, "/api/quizzes/reindex", "POST", {}))).remaining;
@@ -87,12 +89,12 @@ check(!list.some((r) => r.id === c), "đề đã xóa vĩnh viễn vẫn còn");
 // hết hạn 30 ngày: tự dọn khi xóa mềm lần sau
 const d = (await J(await call(K1, "/api/quizzes", "POST", { title: "Hết hạn", questions: [Q("q")] }))).id;
 await call(K1, `/api/quizzes/${d}`, "DELETE");
-execSync(`npx wrangler d1 execute quiz-db --local --command "UPDATE quizzes SET deleted_at=${Date.now() - 31 * 86400000} WHERE id='${d}'"`, { stdio: "pipe" });
+execSync(`npx wrangler d1 execute quiz-db --local${PERSIST} --command "UPDATE quizzes SET deleted_at=${Date.now() - 31 * 86400000} WHERE id='${d}'"`, { stdio: "pipe" });
 list = (await J(await call(K1, "/api/quizzes"))).quizzes;
 check(!list.some((r) => r.id === d), "đề quá 30 ngày không được hiện trong thùng rác");
 const e = (await J(await call(K1, "/api/quizzes", "POST", { title: "Xóa để dọn", questions: [Q("q")] }))).id;
 await call(K1, `/api/quizzes/${e}`, "DELETE");
-const rows = JSON.parse(execSync(`npx wrangler d1 execute quiz-db --local --json --command "SELECT id FROM quizzes WHERE id='${d}'"`, { stdio: "pipe" }).toString())[0].results;
+const rows = JSON.parse(execSync(`npx wrangler d1 execute quiz-db --local${PERSIST} --json --command "SELECT id FROM quizzes WHERE id='${d}'"`, { stdio: "pipe" }).toString())[0].results;
 check(rows.length === 0, "đề quá hạn phải bị dọn khi xóa mềm lần sau");
 // dọn sạch
 const emp = await J(await call(K1, "/api/trash/empty", "POST", {}));

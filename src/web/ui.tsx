@@ -94,6 +94,19 @@ export function CountUp({ to, prefix = "", ms = 700 }: { to: number; prefix?: st
   return <span aria-label={`${prefix}${to}`}>{prefix}{v}</span>;
 }
 
+/** Họ tên thật + MSSV (+ biệt danh nếu có) của một người chơi: chỉ dùng ở màn hình giảng viên. */
+export interface PersonInfo { nick: string; name?: string; sid?: string; alias?: string }
+export const personLabel = (p: PersonInfo): string => `${p.name || p.nick}${p.sid ? ` (${p.sid})` : ""}`;
+export function Who({ p }: { p: PersonInfo }) {
+  return (
+    <>
+      <span className="who-name">{p.name || p.nick}</span>
+      {p.sid ? <span className="who-sid"> {p.sid}</span> : null}
+      {p.alias ? <span className="who-alias" title="Biệt danh"> “{p.alias}”</span> : null}
+    </>
+  );
+}
+
 export function Leaderboard({ rows }: { rows: { nick: string; score: number }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.score));
   return (

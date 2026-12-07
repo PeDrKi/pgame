@@ -11,6 +11,8 @@ import {
   creditedElapsed,
   FAST_ANSWER_MS,
 } from "../shared/scoring";
+import { cleanAlias, cleanName, cleanSid, displayName, nameKey } from "../shared/identity";
+import { fold } from "../shared/text";
 import { optionsFor, permutation, shuffled } from "../shared/shuffle";
 import { ownerOf } from "./teachers";
 import { validateQuiz, type QuizQuestion } from "../shared/quiz";
@@ -21,7 +23,12 @@ import type { Env } from "./index";
 
 interface PlayerState {
   id: string;
+  /** Tên hiển thị công khai (biệt danh nếu có, không thì họ tên): dùng cho bảng xếp hạng và phòng chờ. */
   nick: string;
+  /** Họ tên thật và MSSV: chỉ giảng viên và báo cáo thấy. Buổi cũ (trước khi có trường này) có thể thiếu. */
+  name?: string;
+  sid?: string;
+  alias?: string;
   tokenHash: string;
   score: number;
   streak: number;
@@ -302,18 +309,39 @@ export class Room extends DurableObject<Env> {
       const existing = Object.values(s.players).find((x) => x.tokenHash === h);
       if (existing) return this.resume(ws, existing);
 
-      const nick = typeof msg.nickname === "string" ? msg.nickname.trim().replace(/\s+/g, " ") : "";
+      // Họ tên thật và MSSV bắt buộc; biệt danh tùy chọn (nếu có thì dùng làm tên hiển thị công khai)
+      const name = cleanName(msg.name);
+      const sid = cleanSid(msg.sid);
+      const alias = cleanAlias(msg.nickname);
+      if (!name) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_name" }));
+      if (!sid) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_sid" }));
+      if (alias === null) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_nickname" }));
+      const players = this.activePlayers(); // người đã bị loại không chiếm tên, MSSV hay chỗ
+
+      // Một MSSV một người chơi. Người cũ đã mất kết nối (đổi máy, hết pin) được nhận lại bằng MSSV + đúng họ tên, kể cả khi phòng đã bắt đầu.
+      const same = players.find((x) => (x.sid ?? "") === sid);
+      if (same) {
+        if (this.connectedPlayerIds().includes(same.id)) return void safeSend(ws, JSON.stringify({ type: "error", code: "sid_taken" }));
+        if (fold(same.name ?? same.nick) !== fold(name)) return void safeSend(ws, JSON.stringify({ type: "error", code: "sid_mismatch" }));
+        same.tokenHash = h;
+        await this.save();
+        if (s.mode === "self") await this.savePlayer(same);
+        return this.resume(ws, same);
+      }
+
       const open = s.status === "lobby" || (s.mode === "self" && s.status === "running"); // tự làm: vào muộn được
       if (!open || s.locked) return void safeSend(ws, JSON.stringify({ type: "error", code: "closed" }));
-      if (nick.length < 1 || nick.length > 20) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_nickname" }));
-      const players = this.activePlayers(); // người đã bị loại không chiếm tên hay chỗ
       if (players.length >= MAX_PLAYERS) return void safeSend(ws, JSON.stringify({ type: "error", code: "full" }));
-      if (players.some((p) => p.nick.toLowerCase() === nick.toLowerCase())) {
-        return void safeSend(ws, JSON.stringify({ type: "error", code: "nickname_taken" }));
+      const nick = displayName(name, alias);
+      if (players.some((x) => nameKey(x.nick) === nameKey(nick))) {
+        return void safeSend(ws, JSON.stringify({ type: "error", code: alias ? "nickname_taken" : "name_taken" }));
       }
       const p: PlayerState = {
         id: crypto.randomUUID(),
         nick,
+        name,
+        sid,
+        alias,
         tokenHash: h,
         score: 0,
         streak: 0,
@@ -324,7 +352,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id, at: Date.now() } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, showAns: s.reveal ?? "now", count: players.length + 1, names: this.lobbyNames() }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, name, sid, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, showAns: s.reveal ?? "now", count: players.length + 1, names: this.lobbyNames() }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -358,7 +386,7 @@ export class Room extends DurableObject<Env> {
       p.pStart = Date.now();
       void this.savePlayer(p);
     }
-    safeSend(ws, JSON.stringify({ type: "rejoined", playerId: p.id, nickname: p.nick, comp: comp || undefined, ...this.playerState(p), names: s.status === "lobby" ? this.lobbyNames() : undefined }));
+    safeSend(ws, JSON.stringify({ type: "rejoined", playerId: p.id, nickname: p.nick, name: p.name ?? p.nick, sid: p.sid ?? "", comp: comp || undefined, ...this.playerState(p), names: s.status === "lobby" ? this.lobbyNames() : undefined }));
     this.rosterChanged();
   }
 
@@ -688,13 +716,13 @@ export class Room extends DurableObject<Env> {
         if (p.fast) flags.fast = p.fast;
         if (p.shots) flags.shot = p.shots;
         if (p.offN) flags.off = [p.offN, Math.round((p.offMs ?? 0) / 1000)];
-        return [p.id, m.sessionId, p.nick, p.score, i + 1, p.bestStreak, correctCount, JSON.stringify(answers), Math.round(p.timeMs ?? 0), JSON.stringify(flags)];
+        return [p.id, m.sessionId, p.alias ?? (p.name ? "" : p.nick), p.name ?? "", p.sid ?? "", p.score, i + 1, p.bestStreak, correctCount, JSON.stringify(answers), Math.round(p.timeMs ?? 0), JSON.stringify(flags)];
       });
-      for (let i = 0; i < rows.length; i += 9) {
-        const chunk = rows.slice(i, i + 9); // 10 tham số mỗi người, giới hạn 100 tham số mỗi lệnh => 9 người/lệnh
+      for (let i = 0; i < rows.length; i += 8) {
+        const chunk = rows.slice(i, i + 8); // 12 tham số mỗi người, giới hạn 100 tham số mỗi lệnh => 8 người/lệnh
         stmts.push(
           db
-            .prepare(`INSERT INTO players (id, session_id, nickname, score, rank, best_streak, correct_count, answers, time_ms, flags) VALUES ${chunk.map(() => "(?,?,?,?,?,?,?,?,?,?)").join(",")}`)
+            .prepare(`INSERT INTO players (id, session_id, nickname, student_name, student_id, score, rank, best_streak, correct_count, answers, time_ms, flags) VALUES ${chunk.map(() => "(?,?,?,?,?,?,?,?,?,?,?,?)").join(",")}`)
             .bind(...chunk.flat()),
         );
       }
@@ -747,7 +775,7 @@ export class Room extends DurableObject<Env> {
     const online = new Set(this.connectedPlayerIds());
     const players = this.activePlayers()
       .sort((a, b) => a.nick.localeCompare(b.nick))
-      .map((p) => ({ id: p.id, nick: p.nick, connected: online.has(p.id), answered: this.answers.has(p.id), away: p.awayN ?? 0, fast: p.fast ?? 0, shots: p.shots ?? 0 }));
+      .map((p) => ({ id: p.id, nick: p.nick, name: p.name ?? p.nick, sid: p.sid ?? "", alias: p.alias ?? "", connected: online.has(p.id), answered: this.answers.has(p.id), away: p.awayN ?? 0, fast: p.fast ?? 0, shots: p.shots ?? 0 }));
     const text = JSON.stringify({
       type: "roster",
       players,
@@ -1218,7 +1246,7 @@ export class Room extends DurableObject<Env> {
       });
       const i = p.pq ?? -1;
       const stage = p.done ? "done" : i < 0 ? "waiting" : this.settled(p) ? "review" : "answering";
-      return { id: p.id, nick: p.nick, connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0, shots: p.shots ?? 0, offN: p.offN ?? 0, offSec: Math.round((p.offMs ?? 0) / 1000) };
+      return { id: p.id, nick: p.nick, name: p.name ?? p.nick, sid: p.sid ?? "", alias: p.alias ?? "", connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0, shots: p.shots ?? 0, offN: p.offN ?? 0, offSec: Math.round((p.offMs ?? 0) / 1000) };
     });
     return { type: "dash", total, rows, perQ, finished: rows.filter((r) => r.stage === "done").length, count: rows.length, connected: rows.filter((r) => r.connected).length };
   }

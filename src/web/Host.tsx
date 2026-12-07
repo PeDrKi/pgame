@@ -7,7 +7,7 @@ import { CreateRoom, emptyDraft, type Draft } from "./CreateRoom";
 import { blankEditor, type EditorState } from "./Editor";
 import { Icon, type IconName } from "./icons";
 import { Dashboard, type Dash, type DashRow } from "./Dashboard";
-import { Leaderboard, Options, Podium, stampQuestion, Timer, type PublicQuestion, type RevealInfo } from "./ui";
+import { Leaderboard, Options, personLabel, Podium, stampQuestion, Timer, Who, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
 import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
 import { Dots } from "./Waiting";
@@ -140,7 +140,7 @@ export function Host() {
     <div className="tapp">
       <header className="thead">
         <div className="thead-in">
-          <div className="brand"><span className="logo">P</span> PGame <span className="role">Giảng viên</span></div>
+          <h1 className="brand"><span className="logo">P</span> PGame <span className="role">Giảng viên</span></h1>
           <nav className="tnav" aria-label="Chức năng">
             {TABS.map(([k, label, icon]) => (
               <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
@@ -174,7 +174,7 @@ const ALL_KEYS: HelpGroup[] = [...MAIN_KEYS, ...CREATE_KEYS, ...LIBRARY_KEYS, ..
 
 const TABS: readonly (readonly [Tab, string, IconName])[] = [["create", "Tạo phòng", "play"], ["library", "Kho bộ đề", "book"], ["reports", "Báo cáo", "chart"]];
 
-interface RosterPlayer { id: string; nick: string; connected: boolean; answered: boolean; away?: number; fast?: number; shots?: number }
+interface RosterPlayer { id: string; nick: string; name?: string; sid?: string; alias?: string; connected: boolean; answered: boolean; away?: number; fast?: number; shots?: number }
 
 /** Danh sách người chơi của host, có nút loại. Ở phòng chờ hiện dạng thẻ tên; khi đang chơi hiện thêm trạng thái đã trả lời. */
 function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick: (p: RosterPlayer) => void }) {
@@ -185,13 +185,13 @@ function Roster(props: { players: RosterPlayer[]; showAnswered: boolean; onKick:
         <li key={p.id} className={p.connected ? "" : "off"}>
           <span className="nick">
             {props.showAnswered ? (p.answered ? "✓ " : "… ") : ""}
-            {p.nick}
+            <Who p={p} />
             {p.connected ? "" : " (mất kết nối)"}
             {p.away ? <span className="flag" title={`Đã rời màn hình làm bài ${p.away} lần`}>⚠ rời {p.away}</span> : null}
             {p.fast && p.fast >= 3 ? <span className="flag" title={`${p.fast} câu đúng trong dưới 1 giây`}>⚡ {p.fast}</span> : null}
             {p.shots ? <span className="flag" title={`${p.shots} lần bấm phím chụp màn hình / in trang`}>📷 {p.shots}</span> : null}
           </span>
-          <button className="x" aria-label={`Loại ${p.nick}`} title={`Loại ${p.nick}`} onClick={() => props.onKick(p)}>×</button>
+          <button className="x" aria-label={`Loại ${personLabel(p)}`} title={`Loại ${personLabel(p)}`} onClick={() => props.onKick(p)}>×</button>
         </li>
       ))}
     </ul>
@@ -281,8 +281,8 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const qpos = q?.pos; // lệnh next/skip kèm số câu hiện tại để gửi lại hay đến muộn cũng không nhảy câu hai lần
   const joinUrl = `${location.origin}/p/${pin}`;
   const [showQr, setShowQr] = useState(false);
-  const kickRow = (r: DashRow) => { if (online && confirm(`Loại "${r.nick}" khỏi phòng?`)) send("kick", { playerId: r.id }); };
-  const kick = (p: RosterPlayer) => { if (online && confirm(`Loại "${p.nick}" khỏi phòng?`)) send("kick", { playerId: p.id }); };
+  const kickRow = (r: DashRow) => { if (online && confirm(`Loại "${personLabel(r)}" khỏi phòng?`)) send("kick", { playerId: r.id }); };
+  const kick = (p: RosterPlayer) => { if (online && confirm(`Loại "${personLabel(p)}" khỏi phòng?`)) send("kick", { playerId: p.id }); };
 
   // Phím tắt trong phòng. Chuyển bước có khoảng chờ 0,7 giây để lỡ bấm đúp không nhảy hai câu; lệnh next/skip còn kèm số câu hiện tại.
   const [help, setHelp] = useState(false);
@@ -316,7 +316,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
     <div className="tapp">
       <header className="thead">
         <div className="thead-in">
-          <div className="brand"><span className="logo">P</span> <span className="brandname">PGame</span></div>
+          <h1 className="brand"><span className="logo">P</span> <span className="brandname">PGame</span><span className="sr-only"> · phòng {pin}</span></h1>
           <div className="roomchips">
             <span className="chip big">PIN <strong>{pin}</strong></span>
             <button className="chip big qrchip" onClick={() => setShowQr(true)} aria-label="Mã QR và liên kết vào phòng">Mã QR</button>
@@ -351,7 +351,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
               </div>
               <p className="muted small joinurl">{joinUrl}</p>
             </div>
-            <button className="qrbtn" onClick={() => setShowQr(true)} aria-label="Phóng to mã QR để chiếu lên màn hình">
+            <button className="qrbtn" onClick={() => setShowQr(true)} aria-label="Quét để vào phòng. Bấm để phóng to mã QR chiếu lên màn hình">
               <JoinQr url={joinUrl} size={190} />
               <span className="muted small">Quét để vào phòng</span>
             </button>
@@ -368,7 +368,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <p className="muted small">Đáp án đúng: {showAns === "end" ? "học sinh chỉ thấy sau khi làm xong bài" : "ẩn với học sinh, chỉ giảng viên xem được (trong báo cáo)"}.</p>
           ) : null}
           <div className="card">
-            <h3 style={{ marginBottom: 8 }}>Người chơi</h3>
+            <h2 className="h3like" style={{ marginBottom: 8 }}>Người chơi</h2>
             <Roster players={roster} showAnswered={false} onKick={kick} />
           </div>
           <div className="hostact">
@@ -436,7 +436,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           <Options options={q.options} reveal={{ correct: rev.correct, stats: rev.stats }} />
           {shuffleO ? <p className="muted small">Chữ cái ở đây là thứ tự trong đề gốc; học sinh thấy thứ tự khác nhau, hãy nói theo nội dung đáp án.</p> : null}
           {rev.explanation ? <div className="card"><Rich text={rev.explanation} /></div> : null}
-          <h3>Top 5</h3>
+          <h2 className="h3like">Top 5</h2>
           <Leaderboard rows={rev.top5 ?? []} />
           <details>
             <summary>Người chơi ({roster.length}) — loại người chơi</summary>

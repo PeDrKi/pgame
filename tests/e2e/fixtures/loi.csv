@@ -1,0 +1,4 @@
+﻿type;prompt;a;b;c;d;correct;time;points;explanation
+single;Hai cộng hai?;3;4;5;6;b;15;100;
+single;Câu chỉ có một phương án;Chỉ một;;;;a;15;100;
+single;Câu thiếu đáp án đúng;A;B;C;D;;15;100;

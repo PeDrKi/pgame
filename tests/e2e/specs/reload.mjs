@@ -1,0 +1,33 @@
+import { BASE, D1, launchBrowser } from "../lib/env.mjs";
+import { fillJoin } from "../lib/h.mjs";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const b = await launchBrowser();
+const quiz = [{ type: "single", prompt: "Q1", options: [{id:"a",text:"1"},{id:"b",text:"2"}], correct: ["a"], timeLimitSec: 30 },
+              { type: "single", prompt: "Q2", options: [{id:"a",text:"1"},{id:"b",text:"2"}], correct: ["a"], timeLimitSec: 30 }];
+const { pin } = await (await fetch(`${BASE}/api/rooms`, { method: "POST", headers: { authorization: "Bearer dev-secret", "content-type": "application/json" }, body: JSON.stringify({ quiz }) })).json();
+const text = (p) => p.evaluate(() => document.body.innerText.replace(/\n+/g, " | "));
+const ctx = await b.createBrowserContext(); const p = await ctx.newPage(); await p.setViewport({ width: 390, height: 780 });
+await p.goto(`${BASE}/p/${pin}`); await sleep(800);
+await fillJoin(p, "An");
+await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.includes("Vào chơi")).click()); await sleep(600);
+// host qua WebSocket thuần
+const ws = new WebSocket(`${BASE.replace(/^http/, "ws")}/ws/${pin}`); await new Promise((r) => (ws.onopen = r));
+ws.send(JSON.stringify({ type: "hostAuth", key: "dev-secret" })); await sleep(300);
+ws.send(JSON.stringify({ type: "start" })); await sleep(800);
+const T = {}; T.q1 = await text(p); console.log("câu 1:", T.q1);
+await p.reload(); await sleep(1500);
+T.mid = await text(p); console.log("reload giữa câu:", T.mid);
+await p.evaluate(() => document.querySelector("button.opt").click()); await sleep(600);
+T.ans = await text(p); console.log("sau khi trả lời:", T.ans);
+await p.reload(); await sleep(1500);
+T.ans2 = await text(p); console.log("reload sau khi đã trả lời:", T.ans2);
+ws.send(JSON.stringify({ type: "skip" })); await sleep(800);
+ws.send(JSON.stringify({ type: "end" })); await sleep(800);
+await p.reload(); await sleep(1500);
+T.end = await text(p); console.log("reload sau khi kết thúc:", T.end);
+const problems = [];
+if (!/Câu 1\/2/.test(T.mid) || !/Q1/.test(T.mid)) problems.push("reload giữa câu: mất câu hỏi");
+if (!/Đúng!/.test(T.ans2) || !/148 điểm/.test(T.ans2)) problems.push("reload sau khi trả lời: mất kết quả");
+if (!/Kết thúc!/.test(T.end) || !/Hạng 1/.test(T.end)) problems.push("reload sau khi kết thúc: mất bảng kết quả");
+console.log(problems.length ? "Vấn đề: " + problems.join("; ") : "Vấn đề: không có");
+await b.close(); process.exit(0);

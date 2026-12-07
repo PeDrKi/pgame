@@ -4,3 +4,5 @@ node_modules
 dist
 .backup
 COMMIT_MSG.txt
+.e2e-state
+.e2e-out

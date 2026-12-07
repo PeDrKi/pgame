@@ -1,6 +1,7 @@
 // Thử đảo thứ tự câu hỏi / đáp án và các tín hiệu chống gian lận (cả hai chế độ).
 // Dùng: node scripts/shuffletest.mjs [http://localhost:8787] [soNguoi]   (cần `npm run dev` đang chạy)
 import WebSocket from "ws";
+import { who } from "./ident.mjs";
 
 const HTTP = process.argv[2] ?? "http://localhost:8787";
 const WS = HTTP.replace(/^http/, "ws");
@@ -33,7 +34,7 @@ async function room(settings) {
   const players = [];
   for (let i = 0; i < N; i++) {
     const w = await open(pin); const p = { w, i, token: newToken(), seen: [] };
-    w.send(J({ type: "join", nickname: `HS${String(i).padStart(2, "0")}`, token: p.token }));
+    w.send(J({ type: "join", ...who(`HS${String(i).padStart(2, "0")}`), token: p.token }));
     const j = await waitFor(w, (m) => m.type === "joined"); p.joined = j; players.push(p);
   }
   return { pin, host, hr, players };

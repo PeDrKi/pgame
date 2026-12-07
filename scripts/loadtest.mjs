@@ -1,6 +1,7 @@
 // Thử tải: 70 học sinh + 1 host vào một phòng, chơi 3 câu.
 // Dùng: npm run loadtest -- [http://localhost:8787] [soNguoi]
 import WebSocket from "ws";
+import { who } from "./ident.mjs";
 
 const HTTP = process.argv[2] ?? "http://localhost:8787";
 const WS = HTTP.replace(/^http/, "ws");
@@ -70,7 +71,7 @@ await Promise.all(
       if (m.type === "final") p.finals++;
     });
     const joined = new Promise((resolve) => ws.on("message", (d) => { if (JSON.parse(d.toString()).type === "joined") resolve(); }));
-    ws.send(JSON.stringify({ type: "join", nickname: `HS${String(i).padStart(2, "0")}`, token: p.token }));
+    ws.send(JSON.stringify({ type: "join", ...who(`HS${String(i).padStart(2, "0")}`), token: p.token }));
     await joined;
     joinTimes.push(Date.now() - ts);
     players.push(p);
@@ -81,7 +82,7 @@ console.log(`Vào phòng xong sau ${Date.now() - t0} ms (p50 ${pct(joinTimes, 50
 // Kiểm tra tên trùng
 const dup = await open(pin);
 const dupMsg = new Promise((r) => dup.once("message", (d) => r(JSON.parse(d.toString()))));
-dup.send(JSON.stringify({ type: "join", nickname: "hs00", token: newToken() }));
+dup.send(JSON.stringify({ type: "join", ...who("hs00"), token: newToken() }));
 check((await dupMsg).code === "nickname_taken", "tên trùng (không phân biệt hoa thường) không bị chặn");
 dup.close();
 
@@ -89,7 +90,7 @@ dup.close();
 {
   const again = await open(pin);
   const r = new Promise((res) => again.on("message", (d) => { const m = JSON.parse(d.toString()); if (m.type === "rejoined" || m.type === "error" || m.type === "joined") res(m); }));
-  again.send(JSON.stringify({ type: "join", nickname: "HS05", token: players.find((x) => x.i === 5).token }));
+  again.send(JSON.stringify({ type: "join", ...who("HS05"), token: players.find((x) => x.i === 5).token }));
   const m = await r;
   check(m.type === "rejoined", `join lặp lại cùng token phải thành vào lại, nhận ${m.type}/${m.code}`);
   again.close();

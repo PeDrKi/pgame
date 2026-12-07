@@ -1,0 +1,204 @@
+[
+ {
+  "name": "ident",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
+  "name": "form",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
+  "name": "a11y",
+  "kind": "browser",
+  "pass": "Không có vấn đề",
+  "timeoutSec": 600
+ },
+ {
+  "name": "run",
+  "kind": "browser"
+ },
+ {
+  "name": "selfui",
+  "kind": "browser"
+ },
+ {
+  "name": "reveal",
+  "kind": "browser"
+ },
+ {
+  "name": "hostpoor",
+  "kind": "browser"
+ },
+ {
+  "name": "wait",
+  "kind": "browser"
+ },
+ {
+  "name": "qr",
+  "kind": "browser"
+ },
+ {
+  "name": "db",
+  "kind": "browser"
+ },
+ {
+  "name": "import",
+  "kind": "browser"
+ },
+ {
+  "name": "xlsx",
+  "kind": "browser"
+ },
+ {
+  "name": "libui",
+  "kind": "browser"
+ },
+ {
+  "name": "ui",
+  "kind": "browser",
+  "pass": "errors: \\[\\]"
+ },
+ {
+  "name": "hotkeys",
+  "kind": "browser"
+ },
+ {
+  "name": "preview",
+  "kind": "browser"
+ },
+ {
+  "name": "usage",
+  "kind": "browser"
+ },
+ {
+  "name": "xlsxconf",
+  "kind": "browser"
+ },
+ {
+  "name": "ux",
+  "kind": "browser"
+ },
+ {
+  "name": "kick",
+  "kind": "browser"
+ },
+ {
+  "name": "autonext",
+  "kind": "browser"
+ },
+ {
+  "name": "shield",
+  "kind": "browser"
+ },
+ {
+  "name": "selfreload",
+  "kind": "browser"
+ },
+ {
+  "name": "reload",
+  "kind": "browser"
+ },
+ {
+  "name": "hostreload",
+  "kind": "browser"
+ },
+ {
+  "name": "offui",
+  "kind": "browser"
+ },
+ {
+  "name": "offui2",
+  "kind": "browser"
+ },
+ {
+  "name": "mathui",
+  "kind": "browser"
+ },
+ {
+  "name": "net",
+  "kind": "browser",
+  "disabled": true,
+  "note": "đo thời gian tải trang (thông tin, không đạt/hỏng)"
+ },
+ {
+  "name": "net2",
+  "kind": "browser"
+ },
+ {
+  "name": "poor",
+  "kind": "browser"
+ },
+ {
+  "name": "revset",
+  "kind": "browser",
+  "disabled": true,
+  "note": "chụp ảnh màn hình để xem bằng mắt, không có phép kiểm tra"
+ },
+ {
+  "name": "login",
+  "kind": "browser"
+ },
+ {
+  "name": "ac",
+  "kind": "browser",
+  "disabled": true,
+  "note": "chụp ảnh màn hình để xem bằng mắt, không có phép kiểm tra"
+ },
+ {
+  "name": "an2",
+  "kind": "browser",
+  "disabled": true,
+  "note": "chụp ảnh màn hình để xem bằng mắt, không có phép kiểm tra"
+ },
+ {
+  "name": "sw",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
+  "name": "cat",
+  "kind": "browser"
+ },
+ {
+  "name": "selftest",
+  "kind": "protocol"
+ },
+ {
+  "name": "shuffletest",
+  "kind": "protocol"
+ },
+ {
+  "name": "ranktest",
+  "kind": "protocol"
+ },
+ {
+  "name": "nettest",
+  "kind": "protocol"
+ },
+ {
+  "name": "teachers-test",
+  "kind": "protocol"
+ },
+ {
+  "name": "revealtest",
+  "kind": "protocol"
+ },
+ {
+  "name": "librarytest",
+  "kind": "protocol"
+ },
+ {
+  "name": "statstest",
+  "kind": "protocol"
+ },
+ {
+  "name": "usagetest",
+  "kind": "protocol"
+ },
+ {
+  "name": "identitytest",
+  "kind": "protocol"
+ }
+]

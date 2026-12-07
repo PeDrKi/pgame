@@ -6,13 +6,14 @@ import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type Handler } from "./hotkeys";
 import { ShotShield } from "./ShotShield";
 import { WaitingScreen } from "./Waiting";
 import { Confetti } from "./Confetti";
+import { ALIAS_MAX, cleanAlias, cleanName, cleanSid, NAME_MAX, SID_MAX } from "../shared/identity";
 import { ReviewList, type ReviewItem } from "./Review";
 
 type Phase = "join" | "resume" | "wait" | "question" | "answered" | "reveal" | "done" | "final" | "out";
 /** Trạng thái gửi đáp án: đang gửi (chưa có xác nhận từ server) / đã gửi / quá giờ nên không được tính. */
 type SendState = "sending" | "sent" | "late";
 interface DoneInfo { score: number; rank: number | null; correct: number; total: number; count: number }
-interface Saved { token: string; nickname: string; joined?: boolean }
+interface Saved { token: string; nickname: string; name?: string; sid?: string; alias?: string; joined?: boolean }
 interface Pending { pos: number; response: string[]; clientMs: number }
 interface Result {
   correct: boolean;
@@ -37,6 +38,12 @@ function save(pin: string, v: Saved | null) {
     else localStorage.removeItem(storeKey(pin));
   } catch { /* trình duyệt chặn lưu: vẫn chơi được, chỉ không vào lại được sau khi tải lại trang */ }
 }
+/** Họ tên, MSSV, biệt danh lần trước (dùng chung cho mọi phòng trên máy này) để khỏi gõ lại. */
+const IDENT_KEY = "quiz:identity";
+function loadIdent(): { name: string; sid: string; alias: string } {
+  try { const v = JSON.parse(localStorage.getItem(IDENT_KEY) ?? "null"); return { name: String(v?.name ?? ""), sid: String(v?.sid ?? ""), alias: String(v?.alias ?? "") }; } catch { return { name: "", sid: "", alias: "" }; }
+}
+function saveIdent(v: { name: string; sid: string; alias: string }) { try { localStorage.setItem(IDENT_KEY, JSON.stringify(v)); } catch { /* bỏ qua */ } }
 /** Đã vào phòng thành công (bản lưu cũ không có trường joined cũng tính là đã vào). */
 const isJoined = (s: Saved | null): s is Saved => !!s && s.joined !== false;
 
@@ -49,15 +56,23 @@ function newToken(): string {
 const ERRORS: Record<string, string> = {
   closed: "Phòng không nhận thêm người (đã bắt đầu, đang khóa hoặc đã kết thúc).",
   full: "Phòng đã đầy.",
-  nickname_taken: "Tên này đã có người dùng, hãy chọn tên khác.",
-  bad_nickname: "Tên cần từ 1 đến 20 ký tự.",
+  nickname_taken: "Biệt danh này đã có người dùng, hãy chọn biệt danh khác.",
+  name_taken: "Đã có bạn trùng họ tên trong phòng. Hãy điền thêm biệt danh để phân biệt.",
+  bad_nickname: `Biệt danh tối đa ${ALIAS_MAX} ký tự.`,
+  bad_name: "Họ và tên chưa hợp lệ (chỉ gồm chữ cái, tối thiểu 2 ký tự).",
+  bad_sid: "Mã sinh viên chưa hợp lệ (4-20 ký tự, chỉ chữ và số).",
+  sid_taken: "Mã sinh viên này đang được dùng trên một thiết bị khác. Nếu máy cũ đã tắt, đợi vài giây rồi thử lại.",
+  sid_mismatch: "Mã sinh viên này đã vào phòng với một họ tên khác. Hãy kiểm tra lại họ tên và mã sinh viên.",
   bad_request: "Có lỗi khi vào phòng, hãy tải lại trang.",
   invalid_token: "Không vào lại được phòng này.",
 };
 
 export function Player({ pin }: { pin: string }) {
   const [phase, setPhase] = useState<Phase>(() => (isJoined(load(pin)) ? "resume" : "join"));
-  const [nick, setNick] = useState(() => load(pin)?.nickname ?? "");
+  const [name, setName] = useState(() => load(pin)?.name ?? loadIdent().name);
+  const [sid, setSid] = useState(() => load(pin)?.sid ?? loadIdent().sid);
+  const [nick, setNick] = useState(() => (load(pin) ? (load(pin)!.alias ?? "") : loadIdent().alias)); // biệt danh (không bắt buộc)
+  const [touched, setTouched] = useState(false); // đã bấm "Vào chơi" một lần: bắt đầu hiện lỗi từng ô
   const [me, setMe] = useState<string>(() => (isJoined(load(pin)) ? load(pin)!.nickname : ""));
   const [connected, setConnected] = useState(false);
   const [fails, setFails] = useState(0);
@@ -92,7 +107,7 @@ export function Player({ pin }: { pin: string }) {
   const awayQueue = useRef<number[]>([]); // các lần rời chưa gửi được (mất mạng)
   const sock = useRef<ReturnType<typeof openSocket> | null>(null);
   const pending = useRef<Pending | null>(null); // đáp án đã bấm nhưng server chưa xác nhận: gửi lại đến khi được
-  const pendingJoin = useRef<{ nickname: string; token: string } | null>(null); // yêu cầu vào phòng chưa được trả lời
+  const pendingJoin = useRef<{ name: string; sid: string; nickname: string; token: string } | null>(null); // yêu cầu vào phòng chưa được trả lời
 
   const phaseRef = useRef<Phase>(phase);
   const qPosRef = useRef<number | null>(null);
@@ -116,7 +131,7 @@ export function Player({ pin }: { pin: string }) {
   useEffect(() => {
     const markJoined = (nickname: string) => {
       const saved = load(pin);
-      if (saved) save(pin, { token: saved.token, nickname, joined: true });
+      if (saved) save(pin, { ...saved, nickname, joined: true });
       pendingJoin.current = null;
       setJoining(false);
       setMe(nickname);
@@ -418,16 +433,24 @@ export function Player({ pin }: { pin: string }) {
   keys["shift+/"] = () => { setHelp((h) => !h); };
   useHotkeys(keys); // các phím chọn/chuyển câu tự bỏ qua khi không đúng bước nên bật ở mọi bước
 
+  const nameOk = cleanName(name), sidOk = cleanSid(sid), aliasOk = cleanAlias(nick);
+  const nameErr = !name.trim() ? "Nhập họ và tên." : nameOk ? "" : "Họ và tên chỉ gồm chữ cái (tối thiểu 2 ký tự).";
+  const sidErr = !sid.trim() ? "Nhập mã sinh viên." : sidOk ? "" : "Mã sinh viên gồm 4-20 chữ hoặc số.";
+  const aliasErr = aliasOk === null ? `Biệt danh tối đa ${ALIAS_MAX} ký tự.` : "";
+  const formOk = !!nameOk && !!sidOk && aliasOk !== null;
+
   const doJoin = () => {
-    const nickname = nick.trim().replace(/\s+/g, " ");
-    if (!nickname || joining) return;
+    setTouched(true);
+    if (!formOk || joining) { document.getElementById(nameErr ? "j-name" : sidErr ? "j-sid" : "j-alias")?.focus(); return; }
     const prev = load(pin);
     const token = prev && prev.joined === false ? prev.token : newToken(); // thử lại thì dùng lại đúng mã cũ
-    save(pin, { token, nickname, joined: false });
-    pendingJoin.current = { nickname, token };
+    const info = { name: nameOk!, sid: sidOk!, nickname: aliasOk! };
+    save(pin, { token, nickname: aliasOk! || nameOk!, name: info.name, sid: info.sid, alias: info.nickname, joined: false });
+    saveIdent({ name: info.name, sid: info.sid, alias: info.nickname });
+    pendingJoin.current = { ...info, token };
     setErr("");
     setJoining(true);
-    sock.current?.send({ type: "join", nickname, token }); // nếu đang mất mạng thì tự gửi khi nối lại được
+    sock.current?.send({ type: "join", ...info, token }); // nếu đang mất mạng thì tự gửi khi nối lại được
   };
 
   const netNotice =
@@ -455,18 +478,35 @@ export function Player({ pin }: { pin: string }) {
       <main className="screen center">
         <div className="brand big"><span className="logo">P</span> PGame</div>
         <h1>Phòng {pin}</h1>
-        <p className="muted">Nhập biệt danh để vào phòng. Giảng viên và các bạn sẽ thấy tên này.</p>
+        <p className="muted">Nhập họ tên thật và mã sinh viên để vào phòng. Biệt danh không bắt buộc: nếu có, các bạn sẽ thấy biệt danh thay cho họ tên.</p>
         <form
-          style={{ display: "grid", gap: 12, width: "100%", maxWidth: 360 }}
+          style={{ display: "grid", gap: 12, width: "100%", maxWidth: 360, textAlign: "left" }}
           onSubmit={(e) => { e.preventDefault(); doJoin(); }}
+          noValidate
         >
-          <input value={nick} maxLength={20} placeholder="Biệt danh của bạn" aria-label="Biệt danh" autoComplete="nickname" enterKeyHint="go" onChange={(e) => setNick(e.target.value)} autoFocus disabled={joining} />
-          <div className="muted small" style={{ textAlign: "right" }} aria-hidden>{nick.length}/20</div>
-          <button className="btn primary big" disabled={nick.trim() === "" || joining}>
+          <div className="field">
+            <label htmlFor="j-name">Họ và tên <span className="req" aria-hidden>*</span></label>
+            <input id="j-name" value={name} maxLength={NAME_MAX} placeholder="Nguyễn Văn An" autoComplete="name" enterKeyHint="next" required aria-required="true"
+              aria-invalid={touched && !!nameErr} aria-describedby={touched && nameErr ? "j-name-e" : undefined} onChange={(e) => setName(e.target.value)} autoFocus disabled={joining} />
+            {touched && nameErr ? <p className="error small" id="j-name-e" role="alert">{nameErr}</p> : null}
+          </div>
+          <div className="field">
+            <label htmlFor="j-sid">Mã sinh viên <span className="req" aria-hidden>*</span></label>
+            <input id="j-sid" value={sid} maxLength={SID_MAX + 4} placeholder="2021601234" autoComplete="off" autoCapitalize="characters" inputMode="text" enterKeyHint="next" required aria-required="true"
+              aria-invalid={touched && !!sidErr} aria-describedby={touched && sidErr ? "j-sid-e" : undefined} onChange={(e) => setSid(e.target.value)} disabled={joining} />
+            {touched && sidErr ? <p className="error small" id="j-sid-e" role="alert">{sidErr}</p> : null}
+          </div>
+          <div className="field">
+            <label htmlFor="j-alias">Biệt danh <span className="muted small">(không bắt buộc)</span></label>
+            <input id="j-alias" value={nick} maxLength={ALIAS_MAX} placeholder="Để trống nếu muốn dùng họ tên" autoComplete="nickname" enterKeyHint="go"
+              aria-invalid={touched && !!aliasErr} aria-describedby="j-alias-n" onChange={(e) => setNick(e.target.value)} disabled={joining} />
+            <div className="muted small" id="j-alias-n" style={{ textAlign: "right" }}>{nick.length}/{ALIAS_MAX}</div>
+          </div>
+          <button className="btn primary big" disabled={joining}>
             {joining ? (connected ? "Đang vào phòng…" : "Chờ có mạng để vào phòng…") : connected ? "Vào chơi" : "Vào chơi (gửi khi có mạng)"}
           </button>
           {err ? <p className="error" role="alert">{err}</p> : null}
-          {!connected && fails < 3 ? <p className="muted">Đang kết nối…</p> : null}
+          {!connected && fails < 3 ? <p className="muted" role="status">Đang kết nối…</p> : null}
         </form>
         {netNotice}
         <a className="link tap" href="/">Nhập PIN khác</a>
@@ -478,6 +518,7 @@ export function Player({ pin }: { pin: string }) {
 
   return (
     <main className="screen">
+      <h1 className="sr-only">Phòng {pin}</h1>
       <ShotShield nick={me || nick} pin={pin} active={shield && (inQuestion || phase === "reveal")} onShot={() => sock.current?.send({ type: "shot" })} />
       {!connected ? (
         <div className="offline" role="status">

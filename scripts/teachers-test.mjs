@@ -1,6 +1,7 @@
 // Kiểm tra 2 tài khoản giảng viên: dữ liệu tách biệt, mã sai bị từ chối, chỉ chủ phòng mới điều khiển phòng.
 // Cần: `npm run dev` đang chạy, .dev.vars có HOST_SECRET và HOST_SECRET_2.
 import WebSocket from "ws";
+import { who } from "./ident.mjs";
 const HTTP = process.env.BASE ?? "http://localhost:8787";
 const K1 = process.env.HOST_SECRET ?? "dev-secret";
 const K2 = process.env.HOST_SECRET_2 ?? "dev-secret-2";
@@ -38,7 +39,7 @@ const right = await open(pin1); right.send(JSON.stringify({ type: "hostAuth", ke
 check(right.msgs.some((m) => m.type === "hostReady"), "chủ phòng không vào được phòng của mình");
 const h2 = await open(pin2); h2.send(JSON.stringify({ type: "hostAuth", key: K2 }));
 const play = async (host, pin, nick) => {
-  const p = await open(pin); p.send(JSON.stringify({ type: "join", nickname: nick, token: nick.repeat(20).slice(0, 32) })); await sleep(1300);
+  const p = await open(pin); p.send(JSON.stringify({ type: "join", ...who(nick), token: nick.repeat(20).slice(0, 32) })); await sleep(1300);
   host.send(JSON.stringify({ type: "start" })); await sleep(700);
   p.send(JSON.stringify({ type: "answer", pos: 0, response: ["a"] })); await sleep(900);
   host.send(JSON.stringify({ type: "next", pos: 0 })); await sleep(700);

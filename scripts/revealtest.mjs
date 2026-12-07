@@ -1,5 +1,6 @@
 // Thử tùy chọn hiển thị đáp án đúng (chế độ tự làm): now / end / never. Dùng: node scripts/revealtest.mjs [http://localhost:8787] (cần `npm run dev`).
 import WebSocket from "ws";
+import { who } from "./ident.mjs";
 const HTTP = process.argv[2] ?? "http://localhost:8787";
 const WS = HTTP.replace(/^http/, "ws");
 const SECRET = process.env.HOST_SECRET ?? "dev-secret";
@@ -18,9 +19,9 @@ async function run(mode) {
   const r = await fetch(`${HTTP}/api/rooms`, { method: "POST", headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" }, body: J({ quiz, title: "reveal " + mode, settings: { mode: "self", reveal: mode, shuffleQuestions: false, shuffleOptions: false } }) });
   const { pin } = await r.json();
   const host = await open(pin); host.send(J({ type: "hostAuth", key: SECRET })); await waitFor(host, (m) => m.type === "hostReady");
-  const token = tok(); let w = await open(pin); w.send(J({ type: "join", nickname: "An", token }));
+  const token = tok(); let w = await open(pin); w.send(J({ type: "join", ...who("An"), token }));
   const joined = await waitFor(w, (m) => m.type === "joined"); check(joined?.showAns === mode, `[${mode}] joined.showAns = ${joined?.showAns}`);
-  const other = await open(pin); other.send(J({ type: "join", nickname: "Bo", token: tok() })); await waitFor(other, (m) => m.type === "joined");
+  const other = await open(pin); other.send(J({ type: "join", ...who("Bo"), token: tok() })); await waitFor(other, (m) => m.type === "joined");
   host.send(J({ type: "start" })); await waitFor(w, (m) => m.type === "question");
   // Trước khi làm xong: xin xem lại phải bị từ chối
   w.send(J({ type: "review" })); const early = await waitFor(w, (m) => m.type === "review"); check(early && early.items === null, `[${mode}] xem lại bài trước khi xong phải bị từ chối`);

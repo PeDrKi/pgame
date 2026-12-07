@@ -1,0 +1,37 @@
+import { BASE, D1, launchBrowser } from "../lib/env.mjs";
+const SP = process.argv[2];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const b = await launchBrowser();
+const text = (p) => p.evaluate(() => document.body.innerText.replace(/\n+/g, " | "));
+const click = (p, t) => p.evaluate((t) => { const x = [...document.querySelectorAll("button, a, label")].find((x) => x.textContent.trim().includes(t) && !x.disabled); if (x) x.click(); return !!x; }, t);
+const errs = [];
+async function run(name, vp) {
+  const p = await b.newPage(); await p.setViewport(vp);
+  p.on("pageerror", (e) => errs.push(name + ": " + e));
+  await p.goto(`${BASE}/host`); await p.evaluate(() => localStorage.clear()); await p.reload(); await sleep(400);
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-1-login.png` });
+  await p.type('input[type="password"]', "dev-secret"); await p.keyboard.press("Enter"); await sleep(1500);
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-2-create-empty.png` });
+  await click(p, "Kho bộ đề"); await sleep(700);
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-3-library-empty.png` });
+  await click(p, "Soạn đề mới"); await sleep(400);
+  await p.type('input[type="text"]', "Toán 5 – Ôn tập chương 3");
+  await click(p, "Dùng đề mẫu"); await sleep(400);
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-4-editor.png`, fullPage: true });
+  await click(p, "Lưu vào kho"); await sleep(900);
+  console.log(name, "after save:", (await text(p)).slice(-160));
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-5-editor-saved.png` });
+  await p.click(".phead .btn.ghost"); await sleep(900);
+  console.log(name, "library:", (await text(p)).slice(0, 220));
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-6-library.png` });
+  await p.evaluate(() => document.querySelector(".qitem-actions .btn.primary").click()); await sleep(1200);
+  console.log(name, "create after pick:", (await text(p)).slice(0, 260));
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-7-create-picked.png`, fullPage: true });
+  await click(p, "Tạo phòng với"); await p.waitForFunction(() => /PIN\s*\d{6}/.test(document.body.innerText), { timeout: 8000 }); await sleep(800);
+  await p.screenshot({ path: `${SP}/shots/ui-${name}-8-room-lobby.png` });
+  await p.close();
+}
+await run("desk", { width: 1200, height: 820 });
+await run("mob", { width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+console.log("errors:", errs);
+await b.close();

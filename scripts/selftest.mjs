@@ -1,6 +1,7 @@
 // Thử chế độ học sinh tự làm bài: N học sinh làm với tốc độ khác nhau, giảng viên theo dõi bảng, vào muộn, nối lại, hết giờ, bấm lặp.
 // Dùng: node scripts/selftest.mjs [http://localhost:8787] [soNguoi]   (cần `npm run dev` đang chạy)
 import WebSocket from "ws";
+import { who } from "./ident.mjs";
 
 const HTTP = process.argv[2] ?? "http://localhost:8787";
 const WS = HTTP.replace(/^http/, "ws");
@@ -33,7 +34,7 @@ check(hr?.mode === "self" && hr?.prompts?.length === 4, "hostReady thiếu mode=
 const players = [];
 for (let i = 0; i < N; i++) {
   const w = await open(pin); const p = { w, i, token: newToken() };
-  w.send(J({ type: "join", nickname: `HS${String(i).padStart(2, "0")}`, token: p.token }));
+  w.send(J({ type: "join", ...who(`HS${String(i).padStart(2, "0")}`), token: p.token }));
   await waitFor(w, (m) => m.type === "joined"); players.push(p);
 }
 await sleep(1200);
@@ -101,7 +102,7 @@ check(rj3.stage === "done" && rj3.done?.total === 4, `nối lại người đã 
 
 // --- Vào muộn: được giao câu 1 ngay
 const late = { w: await open(pin), i: 900, token: newToken() };
-late.w.send(J({ type: "join", nickname: "VaoMuon", token: late.token }));
+late.w.send(J({ type: "join", ...who("VaoMuon"), token: late.token }));
 await waitFor(late.w, (m) => m.type === "joined");
 const lq = await waitFor(late.w, (m) => m.type === "question");
 check(lq?.pos === 0, "vào muộn không nhận câu 1");

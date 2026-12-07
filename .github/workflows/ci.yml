@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Kiểm tra kiểu
+        run: npm run typecheck
+      - name: Test đơn vị
+        run: npm test
+      - name: Kiểm thử tự động (trình duyệt và giao thức)
+        run: npm run e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+      - name: Lưu nhật ký khi hỏng
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: .e2e-out

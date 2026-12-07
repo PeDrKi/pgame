@@ -183,6 +183,39 @@ export function importQuiz(raw: string): ImportReport {
   return { questions, errors, total };
 }
 
+/** Đọc đề thành các dòng đã gắn tên cột (type, prompt, a-d, correct, time, points, explanation), KHÔNG kiểm tra giá trị: dùng cho trình soạn dạng biểu mẫu, nơi câu chưa hợp lệ vẫn phải giữ nguyên để sửa. */
+export function readTable(raw: string): { rows: Record<string, string>[]; error: string | null } {
+  const text = raw.replace(/^\uFEFF/, "");
+  if (!text.trim()) return { rows: [], error: null };
+  if (text.trimStart().startsWith("[")) {
+    let data: unknown;
+    try { data = JSON.parse(text); } catch { return { rows: [], error: "Nội dung là JSON nhưng không đúng định dạng." }; }
+    if (!Array.isArray(data)) return { rows: [], error: "JSON phải là danh sách câu hỏi." };
+    const rows = data.map((q: any) => {
+      const r: Record<string, string> = { type: String(q?.type ?? ""), prompt: String(q?.prompt ?? ""), correct: Array.isArray(q?.correct) ? q.correct.join("|") : "", time: q?.timeLimitSec === null ? "không giới hạn" : String(q?.timeLimitSec ?? ""), points: String(q?.points ?? ""), explanation: String(q?.explanation ?? "") };
+      for (const id of ["a", "b", "c", "d"]) r[id] = "";
+      if (Array.isArray(q?.options)) for (const o of q.options) { const id = String(o?.id ?? "").toLowerCase(); if (id in r && ["a", "b", "c", "d"].includes(id)) r[id] = String(o?.text ?? ""); }
+      return r;
+    });
+    return { rows, error: null };
+  }
+  const table = parseTable(text);
+  const headerIdx = table.findIndex((r) => !isBlankRow(r));
+  if (headerIdx < 0) return { rows: [], error: null };
+  const colOf: Record<string, number> = {};
+  table[headerIdx].forEach((h, i) => { const key = HEADER_ALIASES[normHeader(h)]; if (key && !(key in colOf)) colOf[key] = i; });
+  const missing = ["prompt", "a", "b", "correct"].filter((k) => !(k in colOf));
+  if (missing.length) return { rows: [], error: `Dòng đầu tiên phải là tiêu đề cột, còn thiếu cột: ${missing.join(", ")}.` };
+  const rows: Record<string, string>[] = [];
+  table.forEach((r, idx) => {
+    if (idx <= headerIdx || isBlankRow(r)) return;
+    const o: Record<string, string> = {};
+    for (const k of ["type", "prompt", "a", "b", "c", "d", "correct", "time", "points", "explanation"]) o[k] = k in colOf ? (r[colOf[k]] ?? "").trim() : "";
+    rows.push(o);
+  });
+  return { rows, error: null };
+}
+
 /** Giữ cho code cũ: ném lỗi đầu tiên nếu có. */
 export function parseQuiz(text: string): QuizQuestion[] {
   const r = importQuiz(text);
@@ -228,7 +261,7 @@ export function sampleCsvBlob(): Blob {
 
 // ---------- Xuất đề ra cùng định dạng CSV với file mẫu (dùng khi mở đề từ kho để sửa tiếp) ----------
 
-const csvCell = (v: string) => (/[",;\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+export const csvCell = (v: string) => (/[",;\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 export function questionsToCsv(questions: QuizQuestion[]): string {
   const rows = [["type", "prompt", "a", "b", "c", "d", "correct", "time", "points", "explanation"]];

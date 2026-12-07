@@ -1,5 +1,6 @@
 // Thử bù thời gian khi rớt mạng (chế độ tự làm). Dùng: node scripts/nettest.mjs [http://localhost:8787]  (cần `npm run dev`). Mất khoảng 30 giây.
 import WebSocket from "ws";
+import { who } from "./ident.mjs";
 const HTTP = process.argv[2] ?? "http://localhost:8787";
 const WS = HTTP.replace(/^http/, "ws");
 const SECRET = process.env.HOST_SECRET ?? "dev-secret";
@@ -17,7 +18,7 @@ async function room(limit, names, mode = "self") {
   const { pin } = await r.json();
   const host = await open(pin); host.send(J({ type: "hostAuth", key: SECRET })); await waitFor(host, (m) => m.type === "hostReady");
   const ps = [];
-  for (const nick of names) { const w = await open(pin); const p = { w, nick, token: newToken() }; w.send(J({ type: "join", nickname: nick, token: p.token })); await waitFor(w, (m) => m.type === "joined"); ps.push(p); }
+  for (const nick of names) { const w = await open(pin); const p = { w, nick, token: newToken() }; w.send(J({ type: "join", ...who(nick), token: p.token })); await waitFor(w, (m) => m.type === "joined"); ps.push(p); }
   host.send(J({ type: "start" }));
   for (const p of ps) p.q = await waitFor(p.w, (m) => m.type === "question");
   return { pin, host, ps };
