@@ -217,6 +217,10 @@ Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng 
 - **Chạy thử:** nút "Chạy thử" ở tab Tạo phòng (`Shift+P`), ở trình soạn đề và trong menu "⋯" của đề trong kho. Giảng viên làm thử như học sinh (A–D/1–4, Enter, Space, ← →), thấy điểm, đáp án đúng và giải thích. Chạy hoàn toàn trong trình duyệt, không tạo phòng và không tốn hạn mức Cloudflare. Thứ tự câu/đáp án giữ như trong đề.
 - **Thống kê:** nhãn "Đã chơi N lần" trên từng đề (hoặc "⋯ → Thống kê") cho số buổi, tỉ lệ đúng, xu hướng qua các buổi và các câu khó nhất, tính từ 20 buổi gần nhất của đề. Chỉ gồm các buổi tạo từ đề trong kho. Cần áp migration `0006_sessions_quiz_index.sql` (Wrangler sẽ hỏi khi deploy: chọn Yes).
 
+### Xuất Excel và pháo giấy
+- **Báo cáo → "Tải Excel"**: file 5 sheet (Tổng quan, Xếp hạng, Theo câu hỏi, Đáp án đã chọn, Điểm từng câu), điểm và phần trăm là số để sắp xếp/lọc. **Kho bộ đề → "⋯ → Tải về (Excel)"**: đề theo đúng khuôn mẫu nhập, sửa xong kéo thả lại vào kho. Hai file này do `src/shared/xlsxWrite.ts` tự ghi (không cần thêm thư viện).
+- **Pháo giấy** (`src/web/Confetti.tsx`): khi kết thúc buổi (máy giảng viên), khi học sinh về top 3, và ở mốc chuỗi đúng 3/5/10/15/20. Tự tắt khi hệ điều hành bật "giảm chuyển động".
+
 ### Cảnh báo hạn mức trong ứng dụng
 Tab **Tạo phòng** có thẻ "Hạn mức miễn phí hôm nay": mức đã dùng (~%) và dự báo buổi sắp tạo, tính theo giới hạn 100.000 lượt ghi/ngày của Durable Object (giới hạn dễ chạm nhất). Bên cạnh có ô **Số người dự kiến** (mặc định 70). Từ 60% có nhắc nhẹ, từ 90% hoặc dự báo vượt 100% có cảnh báo đỏ; phòng chờ cũng hiện dải cảnh báo. Cảnh báo không chặn việc tạo phòng.
 

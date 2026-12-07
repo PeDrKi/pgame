@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Icon } from "./icons";
 import { Rich } from "./Math";
+import { downloadBytes, safeFile } from "./download";
+import { reportToXlsx } from "./reportXlsx";
+import { XLSX_MIME } from "../shared/xlsxWrite";
 
 interface SessionRow { id: string; title: string; pin: string; finished_at: number; played_count: number; question_count: number; player_count: number; avg_score: number | null }
 interface Answer { r: string[]; c: number; ms: number; p: number }
-interface Report {
+export interface Report {
   session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; shield?: boolean; autoNext?: number; reveal?: string };
   players: { rank: number; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; awayCount?: number; awaySec?: number; awayQs?: number[]; fastCount?: number; shotCount?: number; offCount?: number; offSec?: number; answers: (Answer | null)[] }[];
   questions: { position: number; prompt: string; options: { id: string; text: string }[]; correct: string[]; answered: number; unanswered: number; correctCount: number; pctCorrect: number; avgSec: number | null; optionCounts: Record<string, number> }[];
@@ -74,7 +77,8 @@ export function Reports(props: { hostKey: string }) {
             </div>
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <button className="btn primary" onClick={() => download(`bao-cao-${s.pin}.csv`, reportToCsv(open))}><Icon name="download" size={18} /> Tải bảng điểm</button>
+            <button className="btn primary" onClick={() => downloadBytes(`${safeFile(s.title)}-${s.pin}.xlsx`, reportToXlsx(open), XLSX_MIME)} title="File Excel có 5 sheet: tổng quan, xếp hạng, theo câu hỏi, đáp án đã chọn, điểm từng câu"><Icon name="download" size={18} /> Tải Excel</button>
+            <button className="btn" onClick={() => download(`bao-cao-${s.pin}.csv`, reportToCsv(open))} title="Bảng điểm dạng CSV (một sheet)"><Icon name="download" size={18} /> CSV</button>
             <button className="btn ghost danger" onClick={() => del({ id: s.id, title: s.title })} aria-label="Xóa báo cáo" title="Xóa báo cáo"><Icon name="trash" size={18} /></button>
           </div>
         </div>

@@ -5,11 +5,13 @@ import { DropZone } from "./DropZone";
 import { Editor, blankEditor, isDirty, snapshot, type EditorState } from "./Editor";
 import { readQuizFile, titleFromFileName } from "./fileRead";
 import { Icon } from "./icons";
-import { importQuiz, questionsToCsv, type QuizQuestion } from "./quizImport";
+import { importQuiz, parseTable, questionsToCsv, type QuizQuestion } from "./quizImport";
 import { cleanTags, fold } from "../shared/text";
 import { useHotkeys } from "./hotkeys";
 import { DeckStats } from "./DeckStats";
 import { Preview } from "./Preview";
+import { downloadBytes } from "./download";
+import { buildXlsx, XLSX_MIME } from "../shared/xlsxWrite";
 
 export interface QuizRow { id: string; title: string; category: string; tags: string[]; question_count: number; updated_at: number; deleted_at?: number | null; plays: number; lastPlayed: number | null }
 
@@ -278,6 +280,14 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
       downloadText(`${safeName(d.title)}.csv`, "﻿" + d.text, "text/csv;charset=utf-8"); // BOM để Excel đọc đúng tiếng Việt
     } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
+  /** Đề ra file Excel đúng khuôn mẫu nhập đề (sheet đầu tiên): sửa trong Excel rồi kéo thả lại vào kho được. */
+  async function exportXlsx(r: QuizRow) {
+    setBusy(r.id); setErr("");
+    try {
+      const d = await fetchQuizFull(hostKey, r.id);
+      downloadBytes(`${safeName(d.title)}.xlsx`, buildXlsx([{ name: "Đề thi", rows: parseTable(questionsToCsv(d.questions)), widths: [9, 60, 22, 22, 22, 22, 9, 8, 8, 40] }]), XLSX_MIME);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
   /** Sao lưu cả kho: tải từng đề (3 đề một lúc) rồi gộp thành một file JSON. File này kéo thả lại vào kho để khôi phục. */
   async function backupAll() {
     const list = rows ?? [];
@@ -349,6 +359,7 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
                 <button role="menuitem" onClick={() => { close(); void previewIt(r); }}>Chạy thử</button>
                 <button role="menuitem" onClick={() => { close(); setStatsFor({ id: r.id, title: r.title }); }}>Thống kê</button>
                 <button role="menuitem" onClick={() => { close(); void duplicate(r); }}>Nhân bản</button>
+                <button role="menuitem" onClick={() => { close(); void exportXlsx(r); }}>Tải về (Excel)</button>
                 <button role="menuitem" onClick={() => { close(); void exportCsv(r); }}>Tải về (CSV)</button>
                 <button role="menuitem" className="danger" onClick={() => { close(); void trashIt(r); }}>Chuyển vào thùng rác</button>
               </>
