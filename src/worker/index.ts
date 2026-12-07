@@ -2,6 +2,7 @@ import { Room } from "./room";
 import { ownerOf, signSession, teacherOf } from "./teachers";
 import { validateQuiz } from "../shared/quiz";
 import { cleanTags, fold, quizSearchText } from "../shared/text";
+import { aggregateDeck, sessionStat, type PlayerRow } from "../shared/stats";
 import { DAILY_ROWS_LIMIT, estimateRows, levelOf, nextReset, pctOf, utcDayStart } from "../shared/usage";
 export { Room };
 
@@ -76,8 +77,48 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
     const { results } = await db
       .prepare("SELECT id, title, category, tags, question_count, updated_at, deleted_at, (search_text = '') AS nx FROM quizzes WHERE owner_id = ? AND (deleted_at IS NULL OR deleted_at > ?) ORDER BY updated_at DESC LIMIT 600")
       .bind(OWNER, Date.now() - TRASH_MS)
-      .all();
-    return json({ quizzes: results });
+      .all<Record<string, unknown>>();
+    // Số lần đã chơi + lần chơi gần nhất của từng đề (một truy vấn gộp theo chỉ mục sessions_quiz_idx)
+    const played = new Map<string, { n: number; last: number }>();
+    try {
+      const g = await db
+        .prepare("SELECT quiz_id, COUNT(*) AS n, MAX(finished_at) AS last FROM sessions WHERE owner_id = ? AND quiz_id IS NOT NULL GROUP BY quiz_id")
+        .bind(OWNER)
+        .all<{ quiz_id: string; n: number; last: number }>();
+      for (const r of g.results) played.set(r.quiz_id, { n: r.n, last: r.last });
+    } catch { /* thiếu bảng/chỉ mục thì bỏ qua: danh sách vẫn dùng được */ }
+    return json({ quizzes: results.map((q) => ({ ...q, plays: played.get(String(q.id))?.n ?? 0, last_played: played.get(String(q.id))?.last ?? null })) });
+  }
+  // Thống kê của một đề từ các buổi đã chơi (tối đa 20 buổi gần nhất)
+  const stm = path.match(/^\/api\/quizzes\/([\w-]{1,64})\/stats$/);
+  if (stm && method === "GET") {
+    if (!db) return noDb();
+    const own = await db.prepare("SELECT id, title FROM quizzes WHERE id = ? AND owner_id = ?").bind(stm[1], OWNER).first<{ id: string; title: string }>();
+    if (!own) return json({ error: "not_found" }, 404);
+    const { results: ses } = await db
+      .prepare("SELECT id, finished_at, played_count, quiz_snapshot FROM sessions WHERE owner_id = ? AND quiz_id = ? ORDER BY finished_at DESC LIMIT 20")
+      .bind(OWNER, stm[1])
+      .all<{ id: string; finished_at: number; played_count: number; quiz_snapshot: string }>();
+    const stats = [];
+    if (ses.length) {
+      const { results: pl } = await db
+        .prepare(`SELECT session_id, score, answers FROM players WHERE session_id IN (${ses.map(() => "?").join(",")})`)
+        .bind(...ses.map((x) => x.id))
+        .all<{ session_id: string; score: number; answers: string }>();
+      const by = new Map<string, PlayerRow[]>();
+      for (const r of pl) {
+        let answers: PlayerRow["answers"] = [];
+        try { answers = JSON.parse(r.answers); } catch { /* dòng hỏng: coi như chưa trả lời */ }
+        (by.get(r.session_id) ?? by.set(r.session_id, []).get(r.session_id)!).push({ score: r.score, answers: Array.isArray(answers) ? answers : [] });
+      }
+      for (const x of ses) {
+        let prompts: string[] = [];
+        try { prompts = (JSON.parse(x.quiz_snapshot) as { prompt?: unknown }[]).map((q) => String(q?.prompt ?? "")); } catch { /* bỏ qua */ }
+        stats.push(sessionStat({ id: x.id, finishedAt: x.finished_at, played: x.played_count }, prompts, by.get(x.id) ?? []));
+      }
+    }
+    const agg = aggregateDeck(stats);
+    return json({ title: own.title, ...agg, truncated: ses.length >= 20 });
   }
   if (path === "/api/quizzes" && method === "POST") {
     if (!db) return noDb();

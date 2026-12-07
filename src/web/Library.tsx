@@ -8,13 +8,15 @@ import { Icon } from "./icons";
 import { importQuiz, questionsToCsv, type QuizQuestion } from "./quizImport";
 import { cleanTags, fold } from "../shared/text";
 import { useHotkeys } from "./hotkeys";
+import { DeckStats } from "./DeckStats";
+import { Preview } from "./Preview";
 
-export interface QuizRow { id: string; title: string; category: string; tags: string[]; question_count: number; updated_at: number; deleted_at?: number | null }
+export interface QuizRow { id: string; title: string; category: string; tags: string[]; question_count: number; updated_at: number; deleted_at?: number | null; plays: number; lastPlayed: number | null }
 
 export const fmtDate = (t: number) => new Date(t).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 const TRASH_DAYS = 30;
 
-interface RawRow { id: string; title: string; category?: string; tags?: string; question_count: number; updated_at: number; deleted_at?: number | null; nx?: number }
+interface RawRow { id: string; title: string; category?: string; tags?: string; question_count: number; updated_at: number; deleted_at?: number | null; nx?: number; plays?: number; last_played?: number | null }
 
 let reindexing = false; // chỉ một vòng lập chỉ mục tìm kiếm tại một thời điểm (tab Tạo phòng và Kho cùng dùng useQuizList)
 
@@ -27,7 +29,7 @@ export function useQuizList(hostKey: string) {
     setErr("");
     api<{ quizzes: RawRow[] }>("/api/quizzes", hostKey).then(
       (r) => {
-        setAll(r.quizzes.map((q) => ({ id: q.id, title: q.title, category: q.category ?? "", tags: parseTags(q.tags), question_count: q.question_count, updated_at: q.updated_at, deleted_at: q.deleted_at ?? null })));
+        setAll(r.quizzes.map((q) => ({ id: q.id, title: q.title, category: q.category ?? "", tags: parseTags(q.tags), question_count: q.question_count, updated_at: q.updated_at, deleted_at: q.deleted_at ?? null, plays: q.plays ?? 0, lastPlayed: q.last_played ?? null })));
         if (r.quizzes.some((q) => q.nx) && !reindexing) void reindex(hostKey).then((did) => did && setIndexed((n) => n + 1));
       },
       (e) => { setAll([]); setErr(e.message); },
@@ -124,6 +126,8 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
   const [view, setView] = useState<"list" | "trash">("list");
   const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
   const [backup, setBackup] = useState("");
+  const [preview, setPreview] = useState<{ title: string; questions: QuizQuestion[] } | null>(null);
+  const [statsFor, setStatsFor] = useState<{ id: string; title: string } | null>(null);
   const searchSeq = useRef(0);
 
   // "/" nhảy vào ô tìm; Shift+N soạn đề mới (chỉ khi đang xem danh sách, không phải thùng rác hay trình soạn)
@@ -241,6 +245,10 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
     setBusy(r.id); setErr("");
     try { onCreateRoom(await fetchQuiz(hostKey, r.id)); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
+  async function previewIt(r: QuizRow) {
+    setBusy(r.id); setErr("");
+    try { const d = await fetchQuizFull(hostKey, r.id); setPreview({ title: d.title, questions: d.questions }); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
   async function trashIt(r: QuizRow) {
     setBusy(r.id); setErr("");
     try { await api(`/api/quizzes/${r.id}`, hostKey, { method: "DELETE" }); setUndo({ id: r.id, title: r.title }); load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
@@ -322,6 +330,7 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
             {r.category && cat === null ? <span className="chip catlabel">{r.category}</span> : null}
             <span className="chip"><Icon name="file" size={14} /> {r.question_count} câu</span>
             <span className="chip muted"><Icon name="clock" size={14} /> {fmtDate(r.updated_at)}</span>
+            {r.plays ? <button className="chip playchip" title="Xem thống kê của đề này" onClick={() => setStatsFor({ id: r.id, title: r.title })}><Icon name="stats" size={14} /> Đã chơi {r.plays} lần</button> : null}
             {r.tags.map((t) => <button key={t} className={tagsOn.includes(tagKey(t)) ? "chip tagchip on" : "chip tagchip"} title="Lọc theo thẻ này" onClick={() => toggleTag(tagKey(t))}># {t}</button>)}
             {byContent ? <span className="chip warnchip">khớp trong nội dung</span> : null}
           </div>
@@ -337,6 +346,8 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
           <MoreMenu label={`Thêm thao tác cho đề ${r.title}`} disabled={busy === r.id}>
             {(close) => (
               <>
+                <button role="menuitem" onClick={() => { close(); void previewIt(r); }}>Chạy thử</button>
+                <button role="menuitem" onClick={() => { close(); setStatsFor({ id: r.id, title: r.title }); }}>Thống kê</button>
                 <button role="menuitem" onClick={() => { close(); void duplicate(r); }}>Nhân bản</button>
                 <button role="menuitem" onClick={() => { close(); void exportCsv(r); }}>Tải về (CSV)</button>
                 <button role="menuitem" className="danger" onClick={() => { close(); void trashIt(r); }}>Chuyển vào thùng rác</button>
@@ -389,6 +400,8 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
 
   return (
     <>
+      {preview ? <Preview title={preview.title} questions={preview.questions} onClose={() => setPreview(null)} /> : null}
+      {statsFor ? <DeckStats hostKey={hostKey} id={statsFor.id} title={statsFor.title} onClose={() => setStatsFor(null)} /> : null}
       <div className="phead">
         <div>
           <h1>Kho bộ đề</h1>

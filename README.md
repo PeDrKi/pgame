@@ -196,6 +196,7 @@ Bấm **Shift + /** (tức dấu ?) hoặc nút "?" / "Phím tắt" để mở b
 | Giảng viên (mọi màn hình) | `Shift+1` / `Shift+2` / `Shift+3` | Tạo phòng / Kho bộ đề / Báo cáo |
 | | `Shift+/` | Bảng phím tắt |
 | Giảng viên (Tạo phòng) | `Ctrl+Enter` | Tạo phòng |
+| | `Shift+P` | Chạy thử đề đang chọn |
 | Giảng viên (Kho bộ đề) | `/` | Nhảy vào ô tìm đề |
 | | `Shift+N` | Soạn đề mới |
 | Giảng viên (soạn đề) | `Ctrl+S` | Lưu vào kho / cập nhật (chặn luôn hộp thoại "Lưu trang" của trình duyệt) |
@@ -211,6 +212,10 @@ Các lựa chọn khi thiết kế, để không đụng phím của trình duy�
 ## Gói miễn phí của Cloudflare
 Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng Việt Nam): Worker 100.000 yêu cầu; Durable Object 100.000 dòng ghi, 5 triệu dòng đọc, 100.000 yêu cầu; D1 100.000 dòng ghi, 5 triệu dòng đọc. Tệp giao diện không bị tính. Vượt thì thao tác bị lỗi đến hết ngày.
 Ước lượng cho lớp 70 người, 20 câu: chế độ cả lớp khoảng 1.600–2.000 lượt ghi mỗi buổi, chế độ tự làm khoảng 3.000 (mỗi học sinh mỗi câu 2 lượt ghi: giao câu và trả lời). Tức hàng chục buổi mỗi ngày. Số thật xem trong dashboard Cloudflare (Durable Objects và D1 → Metrics). Mỗi `setAlarm` và mỗi lần xóa cũng tính là một lượt ghi; vì vậy mã tránh ghi lặp (xem CHANGELOG 2026-12-05).
+
+### Chạy thử đề và thống kê theo đề
+- **Chạy thử:** nút "Chạy thử" ở tab Tạo phòng (`Shift+P`), ở trình soạn đề và trong menu "⋯" của đề trong kho. Giảng viên làm thử như học sinh (A–D/1–4, Enter, Space, ← →), thấy điểm, đáp án đúng và giải thích. Chạy hoàn toàn trong trình duyệt, không tạo phòng và không tốn hạn mức Cloudflare. Thứ tự câu/đáp án giữ như trong đề.
+- **Thống kê:** nhãn "Đã chơi N lần" trên từng đề (hoặc "⋯ → Thống kê") cho số buổi, tỉ lệ đúng, xu hướng qua các buổi và các câu khó nhất, tính từ 20 buổi gần nhất của đề. Chỉ gồm các buổi tạo từ đề trong kho. Cần áp migration `0006_sessions_quiz_index.sql` (Wrangler sẽ hỏi khi deploy: chọn Yes).
 
 ### Cảnh báo hạn mức trong ứng dụng
 Tab **Tạo phòng** có thẻ "Hạn mức miễn phí hôm nay": mức đã dùng (~%) và dự báo buổi sắp tạo, tính theo giới hạn 100.000 lượt ghi/ngày của Durable Object (giới hạn dễ chạm nhất). Bên cạnh có ô **Số người dự kiến** (mặc định 70). Từ 60% có nhắc nhẹ, từ 90% hoặc dự báo vượt 100% có cảnh báo đỏ; phòng chờ cũng hiện dải cảnh báo. Cảnh báo không chặn việc tạo phòng.
