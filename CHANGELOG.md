@@ -2,6 +2,33 @@
 
 Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 
+## 2026-12-08
+
+### Thay đổi quan trọng
+- **Học sinh phải nhập họ tên thật và mã sinh viên (MSSV); biệt danh chỉ là tùy chọn.** Màn hình vào phòng có 3 ô (Họ và tên *, Mã sinh viên *, Biệt danh không bắt buộc), báo lỗi ngay dưới từng ô, tự điền lại từ lần trước.
+  - Tên hiển thị công khai (bảng xếp hạng, phòng chờ) là biệt danh nếu có, không thì họ tên. Màn hình giảng viên (phòng chờ, theo dõi, nút Loại), báo cáo, CSV và Excel đều có cột "Họ và tên", "MSSV", "Biệt danh". Học sinh không thấy MSSV của nhau.
+  - Mỗi MSSV một người chơi; MSSV đang online ở máy khác thì bị từ chối; máy cũ mất kết nối thì nhập đúng MSSV + họ tên sẽ nhận lại người cũ (kể cả khi đã bắt đầu), mã cũ mất hiệu lực. Trùng họ tên thì nhắc điền biệt danh.
+  - Kiểm tra dữ liệu dùng chung hai phía (`src/shared/identity.ts`). D1: migration `0007_student_identity.sql` (cột `student_name`, `student_id`); báo cáo cũ vẫn xem được (họ tên lấy từ biệt danh cũ). Mỗi lệnh ghi người chơi còn 8 người (12 tham số mỗi người).
+  - **Cần áp migration 0007** (`npm run deploy` tự áp, hoặc `npm run db:remote`). Trình duyệt học sinh đang mở bản cũ gửi lệnh vào phòng kiểu cũ sẽ nhận lỗi "Họ và tên chưa hợp lệ" và cần tải lại trang.
+
+### Thêm
+- **Soạn đề bằng biểu mẫu** bên cạnh bảng/CSV: công tắc "Bảng / CSV | Biểu mẫu" trong trình soạn; mỗi câu một thẻ (đề bài + xem trước công thức, phương án A-D, đáp án đúng, thời gian, điểm, giải thích; lên/xuống/nhân bản/xóa). Hai chế độ đồng bộ hai chiều qua văn bản; câu sai được giữ lại và tô đỏ, có nút "Đến câu cần sửa". (`FormEditor.tsx`, `formModel.ts`, `readTable` trong `quizImport.ts`)
+- **Hệ thống kiểm thử tự động**: `npm run e2e` (build, máy chủ thử riêng cổng 8799, chạy `tests/e2e/manifest.json` gồm kịch bản trình duyệt bằng puppeteer-core và kịch bản giao thức), `npm run check`, quy trình CI `.github/workflows/ci.yml`. Các kịch bản kiểm thử cũ đã được gom vào `tests/e2e/specs`, thêm `ident`, `identitytest`, `form`, `a11y`. Chi tiết trong README.
+- **Kiểm tra khả năng tiếp cận bằng axe-core** (`tests/e2e/specs/a11y.mjs`), 21 màn hình × giao diện sáng/tối, cộng kiểm tra bàn phím và tên truy cập.
+
+### Sửa (do quét tiếp cận phát hiện)
+- Danh sách đề ở tab Tạo phòng dùng `<li>` ngoài `<ul>` (đọc sai bằng trình đọc màn hình): đổi thành nhóm lựa chọn đúng chuẩn.
+- Nút mã QR có nhãn đọc không chứa chữ đang hiện ("Quét để vào phòng"): sửa nhãn.
+- Độ tương phản: nút nguy hiểm ở giao diện tối (chữ trắng trên nền đỏ nhạt) và số đồng hồ màu cam trên nền sáng (2,05:1) đều không đạt: đổi màu (đồng hồ dùng màu chữ thường, cam đậm khi sắp hết giờ).
+- Thêm tiêu đề cấp 1 cho màn hình phòng của giảng viên và học sinh; sửa thứ tự tiêu đề ở phòng chờ.
+- Thanh dính ở đáy không còn che ô đang focus/cuộn tới (`scroll-padding`); thanh nút ở đáy trên điện thoại gọn hơn (2 cột) để không che quá nửa màn hình.
+- Kịch bản kiểm thử không còn phụ thuộc dữ liệu có sẵn (kho đề, thứ tự câu mẫu, thư mục tạm của máy phát triển).
+
+### Lưu ý
+- Quét tự động chỉ bắt một phần vấn đề tiếp cận; chưa thử bằng NVDA/VoiceOver/TalkBack thật.
+- Mọi kiểm thử chạy trên giả lập (Wrangler dev, Chrome headless): chưa thử trên Cloudflare thật, điện thoại thật hay Microsoft Excel thật.
+- Nhập họ tên và MSSV là tự khai, không phải xác thực.
+
 ## 2026-12-05
 
 ### Thêm

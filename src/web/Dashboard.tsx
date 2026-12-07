@@ -1,9 +1,13 @@
 import { useMemo, useState } from "react";
 import { Rich } from "./Math";
+import { personLabel, Who } from "./ui";
 
 export interface DashRow {
   id: string;
   nick: string;
+  name?: string;
+  sid?: string;
+  alias?: string;
   connected: boolean;
   q: number; // câu đang làm (bắt đầu từ 0, -1 = chưa được giao)
   completed: number; // số câu đã xong
@@ -41,7 +45,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
   const rows = useMemo(() => {
     const r = [...d.rows];
     if (sort === "progress") r.sort((a, b) => b.completed - a.completed || b.score - a.score);
-    else if (sort === "name") r.sort((a, b) => a.nick.localeCompare(b.nick));
+    else if (sort === "name") r.sort((a, b) => (a.name || a.nick).localeCompare(b.name || b.nick));
     return r; // mặc định: đã xếp theo điểm
   }, [d.rows, sort]);
 
@@ -90,12 +94,12 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
         </div>
         <div className="tablewrap"><table className="table dash-table">
           <thead>
-            <tr><th>Tên</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Trạng thái</th><th title="Tín hiệu tham khảo: rời màn hình làm bài, trả lời đúng quá nhanh">Cảnh báo</th><th /></tr>
+            <tr><th>Họ tên · MSSV</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Trạng thái</th><th title="Tín hiệu tham khảo: rời màn hình làm bài, trả lời đúng quá nhanh">Cảnh báo</th><th /></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className={r.connected ? "" : "off"}>
-                <td>{r.nick}{r.connected ? "" : " ⚠"}</td>
+                <td><Who p={r} />{r.connected ? "" : " ⚠"}</td>
                 <td style={{ minWidth: 120 }}>
                   <div className="pbar" aria-label={`${r.completed}/${d.total} câu`}><i style={{ width: `${d.total ? (100 * r.completed) / d.total : 0}%` }} /></div>
                   <span className="muted">{r.completed}/{d.total}</span>
@@ -109,7 +113,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
                   {r.offN ? <span className="flag soft" title={`Mất kết nối ${r.offN} lần, tổng ${r.offSec} giây (đã được bù thời gian). Thường do mạng yếu.`}>📶 {r.offN}</span> : null}
                   {r.shots ? <span className="flag" title={`${r.shots} lần bấm phím chụp màn hình / in trang`}>📷 {r.shots}</span> : null}
                 </td>
-                <td><button className="x" aria-label={`Loại ${r.nick}`} title={`Loại ${r.nick}`} disabled={!props.online} onClick={() => props.onKick(r)}>×</button></td>
+                <td><button className="x" aria-label={`Loại ${personLabel(r)}`} title={`Loại ${personLabel(r)}`} disabled={!props.online} onClick={() => props.onKick(r)}>×</button></td>
               </tr>
             ))}
           </tbody>

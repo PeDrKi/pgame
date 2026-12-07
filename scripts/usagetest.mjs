@@ -1,11 +1,13 @@
 // Kiểm tra /api/usage: ước tính mức dùng hôm nay từ bảng sessions (cần npm run dev đang chạy, đã áp migration).
 import { execSync } from "node:child_process";
+// Khi chạy qua `npm run e2e`, dữ liệu thử nằm ở thư mục riêng (E2E_STATE); chạy tay với `npm run dev` thì dùng dữ liệu mặc định.
+const PERSIST = process.env.E2E_STATE ? ` --persist-to "${process.env.E2E_STATE}"` : "";
 const HTTP = process.env.BASE ?? "http://localhost:8787";
 const K = process.env.HOST_SECRET ?? "dev-secret";
 const problems = [];
 const check = (c, m) => { if (!c) problems.push(m); };
 const usage = async () => (await fetch(HTTP + "/api/usage", { headers: { authorization: `Bearer ${K}` } })).json();
-const sql = (q) => execSync(`npx wrangler d1 execute quiz-db --local --command "${q.replace(/"/g, '\\"')}"`, { stdio: "pipe" });
+const sql = (q) => execSync(`npx wrangler d1 execute quiz-db --local${PERSIST} --command "${q.replace(/"/g, '\\"')}"`, { stdio: "pipe" });
 const ins = (id, mode, players, played, finished) => sql(`INSERT INTO sessions (id, owner_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, finished_at) VALUES ('${id}', 'teacher', 't', '000000', json_object('mode','${mode}'), '[]', ${played}, ${played}, ${players}, ${finished}, ${finished})`);
 const now = Date.now();
 const dayStart = Math.floor(now / 86400000) * 86400000;

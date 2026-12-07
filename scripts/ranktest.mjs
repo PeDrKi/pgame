@@ -1,6 +1,7 @@
 // Kiểm tra xếp hạng: điểm cao hơn xếp trên; bằng điểm thì ít thời gian hơn xếp trên; bằng cả hai thì theo tên.
 // Tắt thưởng thời gian và thưởng chuỗi để điểm bằng nhau chính xác. Chạy cả hai chế độ.
 import WebSocket from "ws";
+import { who } from "./ident.mjs";
 const HTTP = process.argv[2] ?? "http://localhost:8787";
 const WS = HTTP.replace(/^http/, "ws");
 const SECRET = process.env.HOST_SECRET ?? "dev-secret";
@@ -26,7 +27,7 @@ async function run(mode) {
   const host = await open(pin); host.send(J({ type: "hostAuth", key: SECRET }));
   const names = ["Zed", "Amy", "Bob", "Cat"];
   const P = {};
-  for (const n of names) { const w = await open(pin); w.send(J({ type: "join", nickname: n, token: tok("tk" + n + mode) })); P[n] = w; }
+  for (const n of names) { const w = await open(pin); w.send(J({ type: "join", ...who(n), token: tok("tk" + n + mode) })); P[n] = w; }
   await sleep(1500);
   host.send(J({ type: "start" }));
   await Promise.all(names.map((n) => waitFor(P[n], (m) => m.type === "question")));

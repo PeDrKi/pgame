@@ -1,0 +1,16 @@
+﻿type,prompt,a,b,c,d,correct,time,points,explanation
+single,Thủ đô của Việt Nam là thành phố nào?,Hà Nội,Huế,Đà Nẵng,Cần Thơ,a,15,100,Hà Nội là thủ đô của Việt Nam.
+single,2 + 3 × 4 bằng bao nhiêu?,20,14,24,12,b,20,100,"Nhân trước, cộng sau: 3 × 4 = 12, 12 + 2 = 14."
+single,Hành tinh nào gần Mặt Trời nhất?,Sao Kim,Trái Đất,Sao Thủy,Sao Hỏa,c,15,100,Sao Thủy là hành tinh gần Mặt Trời nhất.
+single,Nước sôi ở bao nhiêu độ C (áp suất khí quyển chuẩn)?,90,100,110,120,b,15,100,Nước sôi ở 100°C.
+single,Sông nào dài nhất Việt Nam?,Sông Hồng,Sông Đồng Nai,Sông Mê Kông,Sông Mã,c,20,100,Sông Mê Kông (Cửu Long) là sông dài nhất chảy qua Việt Nam.
+multi,Những số nào sau đây là số nguyên tố?,2,4,7,9,a|c,25,150,2 và 7 chỉ chia hết cho 1 và chính nó.
+multi,Những con vật nào sau đây là động vật có vú?,Cá heo,Cá mập,Dơi,Cá sấu,a|c,25,150,Cá heo và dơi là động vật có vú.
+single,Một năm có bao nhiêu tháng có 31 ngày?,6,7,8,5,b,20,100,"Tháng 1, 3, 5, 7, 8, 10, 12 có 31 ngày."
+single,Ai là tác giả của truyện thơ Truyện Kiều?,Nguyễn Trãi,Nguyễn Du,Hồ Xuân Hương,Nguyễn Đình Chiểu,b,20,100,Truyện Kiều do đại thi hào Nguyễn Du sáng tác.
+single,Khí nào cần thiết cho con người hít thở?,Ni-tơ,Các-bon-níc,Ô-xi,Hy-đrô,c,15,100,Con người cần ô-xi để hô hấp.
+single,Đúng hay sai: Trái Đất quay quanh Mặt Trời.,Đúng,Sai,,,a,10,100,Trái Đất quay quanh Mặt Trời một vòng hết khoảng 365 ngày.
+single,Đúng hay sai: Cá voi là loài cá.,Đúng,Sai,,,b,10,100,"Cá voi là động vật có vú, không phải cá."
+single,Căn bậc hai của 81 là bao nhiêu?,7,8,9,10,c,20,100,9 × 9 = 81.
+single,Quốc gia nào có diện tích lớn nhất thế giới?,Trung Quốc,Canada,Hoa Kỳ,Nga,d,không giới hạn,100,Nga là nước có diện tích lớn nhất thế giới.
+single,Câu hỏi thử thách: 15% của 200 là bao nhiêu?,20,30,25,35,b,30,200,200 × 15 / 100 = 30.

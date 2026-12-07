@@ -8,6 +8,8 @@ import { Rich } from "./Math";
 import { cleanTags } from "../shared/text";
 import { useHotkeys } from "./hotkeys";
 import { Preview } from "./Preview";
+import { FormEditor } from "./FormEditor";
+import { textToDrafts } from "./formModel";
 
 /** Đề đang soạn. `base` là nội dung lần lưu gần nhất, để biết có thay đổi chưa lưu hay không. */
 export interface EditorState { id: string | null; title: string; category: string; tags: string[]; text: string; fileName: string; base: string }
@@ -42,7 +44,19 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
   const [fileErr, setFileErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [mode, setMode] = useState<"table" | "form">(() => { try { return localStorage.getItem("quiz:editorMode") === "form" ? "form" : "table"; } catch { return "table"; } });
+  const [modeErr, setModeErr] = useState("");
   const report = useMemo(() => importQuiz(text), [text]);
+  const switchMode = (m: "table" | "form") => {
+    if (m === mode) return;
+    if (m === "form") {
+      const r = textToDrafts(text);
+      if (r.error) { setModeErr(`Chưa chuyển sang Biểu mẫu được: ${r.error} Hãy sửa ở dạng Bảng/CSV trước.`); return; }
+    }
+    setModeErr("");
+    setMode(m);
+    try { localStorage.setItem("quiz:editorMode", m); } catch { /* bỏ qua */ }
+  };
   const ready = report.questions.length > 0 && report.errors.length === 0;
   const patch = (p: Partial<EditorState>) => { setSaved(""); setState({ ...state, ...p }); };
 
@@ -133,6 +147,10 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
       <section className="panel">
         <div className="panel-head">
           <h2>Nội dung đề</h2>
+          <div className="seg" role="group" aria-label="Cách soạn đề">
+            <button type="button" className={mode === "table" ? "on" : ""} aria-pressed={mode === "table"} onClick={() => switchMode("table")}>Bảng / CSV</button>
+            <button type="button" className={mode === "form" ? "on" : ""} aria-pressed={mode === "form"} onClick={() => switchMode("form")}>Biểu mẫu</button>
+          </div>
           <div className="row" style={{ gap: 8 }}>
             <a className="btn sm" href="/mau-de-thi.xlsx" download="mau-de-thi.xlsx"><Icon name="download" size={16} /> Mẫu Excel</a>
             <button className="btn sm" onClick={downloadTemplate}><Icon name="download" size={16} /> Mẫu CSV</button>
@@ -140,22 +158,30 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
         </div>
         <DropZone onFiles={(f) => void openFile(f)}>{fileName ? `Đang dùng file ${fileName}. Thả file khác để thay thế.` : "hoặc bấm để chọn file Excel (.xlsx) / CSV"}</DropZone>
         <p className="muted">Chưa có file? Tải file mẫu, điền câu hỏi rồi kéo thả vào đây. Hoặc dán thẳng các ô từ bảng tính vào khung bên dưới.</p>
-        <label className="field">
-          <span className="label">{fileName ? `Đọc từ file ${fileName} (có thể sửa trực tiếp)` : "Mỗi dòng một câu hỏi"}</span>
-          <textarea value={text} onChange={(e) => patch({ text: e.target.value, fileName: "" })} spellCheck={false} aria-label="Nội dung đề" placeholder="Dán nội dung từ Excel / Google Sheets vào đây…" />
-        </label>
+        {mode === "table" ? (
+          <label className="field">
+            <span className="label">{fileName ? `Đọc từ file ${fileName} (có thể sửa trực tiếp)` : "Mỗi dòng một câu hỏi"}</span>
+            <textarea value={text} onChange={(e) => patch({ text: e.target.value, fileName: "" })} spellCheck={false} aria-label="Nội dung đề" placeholder="Dán nội dung từ Excel / Google Sheets vào đây…" />
+          </label>
+        ) : (
+          <FormEditor text={text} onText={(t) => patch({ text: t, fileName: "" })} />
+        )}
         <div className="row">
           <button className="btn sm" onClick={() => patch({ text: SAMPLE_CSV, fileName: "" })}>Dùng đề mẫu</button>
           <button className="btn sm" onClick={() => patch({ text: SAMPLE_MATH_CSV, fileName: "" })} title="Đề mẫu có phân số, căn, lũy thừa...">Đề mẫu có công thức</button>
           {text.trim() ? <button className="btn sm ghost" onClick={() => patch({ text: "", fileName: "" })}>Xóa nội dung</button> : null}
         </div>
 
+        {modeErr ? <p className="error" role="alert">{modeErr}</p> : null}
         {fileErr ? <p className="error" role="alert">{fileErr}</p> : null}
         <div role="status" aria-live="polite" data-testid="import-status">
           {report.errors.length === 0 && report.questions.length > 0 ? (
             <p className="okmsg"><Icon name="check" size={18} /> Đọc được {report.questions.length} câu hợp lệ</p>
           ) : null}
-          {report.errors.length > 0 ? (
+          {report.errors.length > 0 && mode === "form" ? (
+            <p className="error">Còn {report.errors.length} câu chưa hợp lệ: sửa các câu được đánh dấu bên dưới rồi mới lưu được.</p>
+          ) : null}
+          {report.errors.length > 0 && mode === "table" ? (
             <div className="errbox">
               <p className="error">
                 Có {report.errors.length} lỗi cần sửa

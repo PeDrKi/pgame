@@ -1,0 +1,23 @@
+import { BASE, D1, launchBrowser } from "../lib/env.mjs";
+import WebSocket from "ws";
+import { who } from "../../../scripts/ident.mjs";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const O = [{ id: "a", text: "1" }, { id: "b", text: "2" }];
+const quiz = [{ prompt: "Câu A", options: O, correct: ["a"], timeLimitSec: null }, { prompt: "Câu B", options: O, correct: ["a"], timeLimitSec: null }];
+const { pin } = await (await fetch(`${BASE}/api/rooms`, { method: "POST", headers: { authorization: "Bearer dev-secret", "content-type": "application/json" }, body: JSON.stringify({ quiz, title: "Reload tự làm", settings: { mode: "self" } }) })).json();
+const open = () => new Promise((r) => { const w = new WebSocket(`${BASE.replace(/^http/, "ws")}/ws/${pin}`); w.msgs = []; w.on("message", (d) => w.msgs.push(JSON.parse(d))); w.on("open", () => r(w)); });
+const h = await open(); h.send(JSON.stringify({ type: "hostAuth", key: "dev-secret" }));
+const ps = []; for (const [i, n] of ["An", "Bình", "Chi"].entries()) { const w = await open(); w.send(JSON.stringify({ type: "join", ...who(n), token: `tok${i}`.padEnd(36, "x") })); ps.push(w); }
+await sleep(1500); h.send(JSON.stringify({ type: "start" })); await sleep(1000);
+ps[0].send(JSON.stringify({ type: "answer", pos: 0, response: ["a"] })); await sleep(300); ps[0].send(JSON.stringify({ type: "next", pos: 0 }));
+ps[1].send(JSON.stringify({ type: "answer", pos: 0, response: ["b"] })); await sleep(1500);
+const b = await launchBrowser();
+const p = await b.newPage(); await p.setViewport({ width: 1000, height: 900 });
+await p.goto(`${BASE}/host`);
+await p.evaluate((pin) => { localStorage.setItem("quiz:hostKey", "dev-secret"); localStorage.setItem("quiz:hostPin", pin); }, pin);
+await p.reload(); await sleep(3000);
+const t = await p.evaluate(() => document.body.innerText.replace(/\n+/g, " | "));
+console.log(t.slice(0, 700));
+const ok = /0\/3\s*\|?\s*đã hoàn thành|đã hoàn thành/.test(t) && /An/.test(t) && /Bình/.test(t) && /Chi/.test(t) && /Câu A/.test(t);
+console.log(ok ? "Vấn đề: không có" : "Vấn đề: bảng không phục hồi sau khi tải lại");
+await b.close(); process.exit(0);

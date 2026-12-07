@@ -39,13 +39,13 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
   const pickBtn = (r: QuizRow) => {
     const on = draft.quizId === r.id;
     return (
-      <li key={r.id}>
+      <div key={r.id}>
         <button className={on ? "pick on" : "pick"} role="radio" aria-checked={on} disabled={pickBusy === r.id} onClick={() => void pick(r.id)}>
           <span className="pick-title">{r.title}</span>
           <span className="chips"><span className="chip">{r.question_count} câu</span><span className="chip muted">{fmtDate(r.updated_at)}</span></span>
           {on ? <span className="pick-check"><Icon name="check" size={16} /></span> : null}
         </button>
-      </li>
+      </div>
     );
   };
 
@@ -112,20 +112,20 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
         ) : null}
         {rows ? <CategoryBar rows={rows} value={cat} onChange={setCat} /> : null}
         {unsaved ? (
-          <ul className="picks" role="radiogroup" aria-label="Đề đang soạn">
-            <li>
+          <div className="picks" role="radiogroup" aria-label="Đề đang soạn">
+            <div>
               <button className="pick on" role="radio" aria-checked="true">
                 <span className="pick-title">{draft.title.trim() || "Đề không tên"}</span>
                 <span className="chips"><span className="chip warnchip">Chưa lưu vào kho</span><span className="chip">{report.questions.length} câu</span></span>
                 <span className="pick-check"><Icon name="check" size={16} /></span>
               </button>
-            </li>
-          </ul>
+            </div>
+          </div>
         ) : null}
         {groups.map((g) => (
           <div key={g.name || "all"} className="group">
             {cat === null && hasCats ? <h3 className="group-title sm">{catLabel(g.name)} <span className="catn">{g.rows.length}</span></h3> : null}
-            <ul className="picks" role="radiogroup" aria-label={g.name ? `Đề ${g.name}` : "Chọn đề"}>{g.rows.map(pickBtn)}</ul>
+            <div className="picks" role="radiogroup" aria-label={g.name ? `Đề ${g.name}` : "Chọn đề"}>{g.rows.map(pickBtn)}</div>
           </div>
         ))}
         {draft.text.trim() && !ready ? <p className="error">Đề đang chọn có lỗi, hãy mở trong "Kho bộ đề" để sửa.</p> : null}

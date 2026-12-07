@@ -10,7 +10,7 @@ npm run dev        # build giao diện + chạy Worker giả lập tại http://
 ```
 
 - Giảng viên: mở `http://localhost:8787/host`, nhập mã giảng viên `dev-secret` (trong `.dev.vars`), dán/mở CSV, bấm "Tạo phòng".
-- Học sinh: mở `http://localhost:8787`, nhập PIN và biệt danh (hoặc mở thẳng `/p/<PIN>`).
+- Học sinh: mở `http://localhost:8787`, nhập PIN, rồi họ tên thật và mã sinh viên (biệt danh không bắt buộc) (hoặc mở thẳng `/p/<PIN>`).
 - Thử bằng điện thoại cùng wifi: dùng địa chỉ IP máy tính thay cho `localhost` (ví dụ `http://192.168.1.10:8787`).
 
 Các lệnh khác: `npm test`, `npm run typecheck`, `npm run loadtest` (70 học sinh giả lập), `npm run dev:ui` (Vite có HMR, cần `wrangler dev` đang chạy ở cổng 8787).
@@ -90,7 +90,7 @@ Dữ liệu lưu lâu dài trong cơ sở dữ liệu D1 (SQLite của Cloudflar
 |---|---|
 | `quizzes` | Kho bộ đề: tên, toàn bộ câu hỏi và đáp án đúng (chỉ giảng viên đọc được) |
 | `sessions` | Mỗi buổi chơi: tên đề, thời gian, số người, **bản sao đề lúc chơi** (sửa/xóa đề trong kho không làm hỏng báo cáo cũ) |
-| `players` | Mỗi người chơi một dòng: biệt danh, điểm, hạng, chuỗi đúng dài nhất, đáp án từng câu (JSON) |
+| `players` | Mỗi người chơi một dòng: họ tên thật (`student_name`), MSSV (`student_id`), biệt danh (có thể rỗng), điểm, hạng, chuỗi đúng dài nhất, đáp án từng câu (JSON) |
 
 - Giảng viên dùng 3 tab: **Soạn đề & tạo phòng** (có nút "Lưu vào kho"), **Kho bộ đề** (dùng/sửa/xóa), **Báo cáo** (xếp hạng, tỉ lệ đúng từng câu, mỗi phương án được chọn bao nhiêu lần, câu khó nhất, tải bảng điểm CSV mở được bằng Excel).
 - Báo cáo được ghi **sau khi đã hiện kết quả cho cả lớp**, nên D1 chậm hay lỗi cũng không làm chậm buổi học. Nếu ghi lỗi, phòng tự thử lại thưa dần (khoảng 2 giờ). Kết thúc sớm giữa câu vẫn ghi đủ các câu đã chơi. Người bị loại khỏi phòng không có trong báo cáo.
@@ -99,7 +99,7 @@ Dữ liệu lưu lâu dài trong cơ sở dữ liệu D1 (SQLite của Cloudflar
 - Hai giảng viên được tách bằng cột `owner_id` (`teacher` = mã 1, `teacher2` = mã 2). Khi thêm đăng nhập Google (danh sách 2 email được phép) chỉ cần đổi `owner_id` thành id người dùng; các truy vấn đã lọc theo cột này.
 - Kiểm tra tách biệt dữ liệu: `node scripts/teachers-test.mjs` (khi `npm run dev` đang chạy).
 - API (header `Authorization: Bearer <HOST_SECRET>`): `GET/POST /api/quizzes`, `GET/PUT/DELETE /api/quizzes/:id`, `GET /api/sessions`, `GET/DELETE /api/sessions/:id`; `POST /api/rooms` nhận thêm `title`, `quizId`.
-- Dữ liệu cá nhân: chỉ lưu biệt danh học sinh tự đặt, không có email hay tên thật.
+- Dữ liệu cá nhân: lưu **họ tên thật và mã sinh viên** mà học sinh nhập (cần cho báo cáo), cùng biệt danh nếu có; không lưu email hay số điện thoại. MSSV chỉ giảng viên thấy: học sinh khác chỉ thấy tên hiển thị (biệt danh, hoặc họ tên nếu không đặt biệt danh).
 
 ## Chạy trong môi trường mạng yếu
 
@@ -225,6 +225,29 @@ Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng 
 Tab **Tạo phòng** có thẻ "Hạn mức miễn phí hôm nay": mức đã dùng (~%) và dự báo buổi sắp tạo, tính theo giới hạn 100.000 lượt ghi/ngày của Durable Object (giới hạn dễ chạm nhất). Bên cạnh có ô **Số người dự kiến** (mặc định 70). Từ 60% có nhắc nhẹ, từ 90% hoặc dự báo vượt 100% có cảnh báo đỏ; phòng chờ cũng hiện dải cảnh báo. Cảnh báo không chặn việc tạo phòng.
 
 Đây là **ước tính** từ lịch sử các buổi đã kết thúc từ 07:00 sáng (cả hai giảng viên, vì chung một tài khoản): không tính buổi đang chạy hoặc bỏ dở, và xóa báo cáo sẽ làm số giảm. Công thức nằm ở `src/shared/usage.ts` (hằng số lấy từ số đo thử, cố ý hơi cao). Hãy đối chiếu với Cloudflare dashboard → Durable Objects → Metrics; nếu lệch nhiều thì chỉnh hai hệ số `perPQ` trong file đó.
+
+### Họ tên thật, MSSV và biệt danh
+Học sinh phải nhập **họ và tên** và **mã sinh viên**; **biệt danh** là tùy chọn.
+- Họ tên: 2-60 ký tự, chỉ chữ cái (có dấu), khoảng trắng, dấu nháy, gạch nối và dấu chấm. MSSV: 4-20 chữ hoặc số, tự viết hoa, bỏ khoảng trắng. Biệt danh: tối đa 20 ký tự.
+- **Tên hiển thị** trên bảng xếp hạng và phòng chờ là biệt danh nếu có, không thì họ tên. Báo cáo, Excel/CSV và màn hình giảng viên luôn có đủ "Họ và tên", "MSSV", "Biệt danh".
+- Mỗi MSSV chỉ một người chơi trong phòng. Nếu MSSV đó đang kết nối ở máy khác thì bị từ chối; nếu máy cũ đã mất kết nối (hết pin, đổi máy), nhập **đúng MSSV và họ tên** sẽ nhận lại đúng người cũ (kể cả khi phòng đã bắt đầu), máy cũ mất quyền. Hai bạn trùng họ tên thì bạn sau được nhắc điền biệt danh.
+- Họ tên, MSSV, biệt danh lần trước được nhớ trong trình duyệt để lần sau điền sẵn.
+- Báo cáo cũ (trước khi có MSSV) vẫn xem được: cột họ tên lấy từ biệt danh cũ, MSSV để trống. Cần áp migration `0007_student_identity.sql` (`npm run deploy` tự áp, hoặc `npm run db:remote`).
+- Lưu ý: đây là nhập tay, không phải xác thực; ai biết MSSV và họ tên của bạn có thể nhận lại chỗ của bạn khi máy bạn đang mất kết nối. Giảng viên có thể loại người chơi bất kỳ lúc nào.
+
+### Soạn đề bằng biểu mẫu
+Trong trình soạn có công tắc **Bảng / CSV | Biểu mẫu** (nhớ lựa chọn lần trước). Biểu mẫu là mỗi câu một thẻ: đề bài (có xem trước công thức), 4 ô phương án A-D (cần ít nhất A, B), chọn đáp án đúng (tròn = một đáp án, vuông = nhiều đáp án), thời gian, điểm, giải thích; có nút lên, xuống, nhân bản, xóa. Văn bản bảng/CSV vẫn là nguồn duy nhất: sửa ở đâu cũng đồng bộ sang bên kia, kể cả khi thả file hay dùng đề mẫu. Câu chưa hợp lệ được giữ nguyên và tô đỏ để sửa (nút "Đến câu cần sửa"); chưa lưu/chạy thử được cho đến khi hết lỗi. Nếu nội dung bảng không có dòng tiêu đề, không chuyển sang biểu mẫu được và có báo lý do.
+
+### Kiểm thử tự động
+- `npm test`: kiểm thử đơn vị (vitest). `npm run typecheck`: kiểm tra kiểu.
+- `npm run e2e`: build, bật một máy chủ thử riêng ở cổng 8799 (dữ liệu tách biệt trong `.e2e-state`) rồi chạy toàn bộ kịch bản trong `tests/e2e/manifest.json` (kịch bản trình duyệt dùng `puppeteer-core` điều khiển Chrome/Edge có sẵn; đặt `CHROME_PATH` nếu không tự tìm thấy). Mất khoảng 15 phút. Kết quả và ảnh chụp ở `.e2e-out/` (nhật ký từng kịch bản trong `.e2e-out/logs`).
+- Chạy một phần: `npm run e2e -- --only form,a11y` (khớp theo tên, cách nhau bằng dấu phẩy); `--skip-build` bỏ qua bước build. `npm run check` chạy cả ba bước.
+- `.github/workflows/ci.yml` chạy cả bộ này trên GitHub Actions mỗi lần đẩy mã hoặc mở pull request.
+- Tất cả chạy trên giả lập (Wrangler dev/Miniflare, Chrome headless), chưa chạy trên Cloudflare thật hay điện thoại thật.
+
+### Khả năng tiếp cận
+`tests/e2e/specs/a11y.mjs` quét bằng **axe-core** (WCAG 2.0/2.1/2.2 mức A và AA, cộng các thực hành tốt) ở các màn hình chính của học sinh và giảng viên, cả giao diện sáng và tối, với "giảm chuyển động" bật: đăng nhập, tạo phòng, kho đề, trình soạn (bảng và biểu mẫu), chạy thử, phòng chờ, đang hỏi, lộ đáp án, kết quả cuối, báo cáo. Vi phạm mức nghiêm trọng làm kịch bản hỏng. Có thêm kiểm tra bàn phím (Tab, chỉ báo focus), ngôn ngữ trang, tên truy cập của điều khiển, canvas pháo giấy ẩn với trình đọc màn hình, luật giảm chuyển động.
+Quét tự động chỉ bắt được một phần vấn đề (thường dưới nửa); chưa thử với trình đọc màn hình thật (NVDA, VoiceOver, TalkBack).
 
 ## Đưa lên GitHub
 

@@ -1,0 +1,10 @@
+import { BASE, D1, launchBrowser } from "../lib/env.mjs";
+import puppeteer from "puppeteer-core"; import { useSample } from "../lib/h.mjs";
+const SP=process.argv[2]; const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+const b=await launchBrowser();
+const h=await b.newPage(); await h.setViewport({width:900,height:1000});
+await h.goto(`${BASE}/host`); await h.evaluate(()=>localStorage.clear()); await h.reload(); await sleep(400);
+await h.type('input[type="password"]',"dev-secret"); await h.keyboard.press("Enter"); await sleep(1500); await useSample(h);
+await h.evaluate(()=>[...document.querySelectorAll('input[type="radio"][name="mode"]')][1].click()); await sleep(300);
+await h.evaluate(()=>[...document.querySelectorAll('input[name="reveal"]')][1].click()); await sleep(200);
+const el=await h.$(".subsettings"); await el.screenshot({path:`${SP}/shots/73-reveal-panel.png`}); await b.close();

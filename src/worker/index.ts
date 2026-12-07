@@ -301,8 +301,8 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
     if (method === "GET") {
       const ses = await db.prepare("SELECT * FROM sessions WHERE id = ? AND owner_id = ?").bind(sm[1], OWNER).first<Record<string, unknown>>();
       if (!ses) return json({ error: "not_found" }, 404);
-      const { results } = await db.prepare("SELECT nickname, score, rank, best_streak, correct_count, answers, time_ms, flags FROM players WHERE session_id = ? ORDER BY rank").bind(sm[1]).all<{
-        nickname: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number; flags: string;
+      const { results } = await db.prepare("SELECT nickname, student_name, student_id, score, rank, best_streak, correct_count, answers, time_ms, flags FROM players WHERE session_id = ? ORDER BY rank").bind(sm[1]).all<{
+        nickname: string; student_name: string; student_id: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number; flags: string;
       }>();
       return json(buildReport(ses, results));
     }
@@ -321,7 +321,7 @@ interface StoredAnswer { r: string[]; c: number; ms: number; p: number }
 interface StoredQuestion { prompt: string; options: { id: string; text: string }[]; correct: string[]; timeLimitSec: number | null; points: number }
 
 /** Tổng hợp báo cáo: xếp hạng cả lớp + thống kê từng câu (tỉ lệ đúng, thời gian trung bình, mỗi phương án được chọn bao nhiêu lần). */
-export function buildReport(ses: Record<string, unknown>, rows: { nickname: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number; flags?: string }[]) {
+export function buildReport(ses: Record<string, unknown>, rows: { nickname: string; student_name?: string; student_id?: string; score: number; rank: number; best_streak: number; correct_count: number; answers: string; time_ms: number; flags?: string }[]) {
   const quiz = JSON.parse(String(ses.quiz_snapshot)) as StoredQuestion[];
   const played = Number(ses.played_count);
   const players = rows.map((p) => ({ ...p, answers: JSON.parse(p.answers) as (StoredAnswer | null)[] }));
@@ -352,7 +352,7 @@ export function buildReport(ses: Record<string, unknown>, rows: { nickname: stri
       mode: settings.mode ?? "live", shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway, shield: !!settings.shield, autoNext: Number(settings.autoNext) || 0, reveal: settings.reveal === "end" || settings.reveal === "never" ? settings.reveal : "now",
     },
     players: players.map((p) => ({
-      rank: p.rank, nickname: p.nickname, score: p.score, timeSec: Math.round(p.time_ms / 100) / 10, correctCount: p.correct_count, bestStreak: p.best_streak,
+      rank: p.rank, name: p.student_name || p.nickname, studentId: p.student_id ?? "", nickname: p.student_name ? p.nickname : "", score: p.score, timeSec: Math.round(p.time_ms / 100) / 10, correctCount: p.correct_count, bestStreak: p.best_streak,
       unanswered: p.answers.filter((a) => !a).length,
       ...parseFlags(p.flags),
       answers: p.answers,

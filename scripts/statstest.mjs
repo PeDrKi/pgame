@@ -3,12 +3,14 @@ import { execSync } from "node:child_process";
 import { writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// Khi chạy qua `npm run e2e`, dữ liệu thử nằm ở thư mục riêng (E2E_STATE); chạy tay với `npm run dev` thì dùng dữ liệu mặc định.
+const PERSIST = process.env.E2E_STATE ? ` --persist-to "${process.env.E2E_STATE}"` : "";
 const HTTP = process.env.BASE ?? "http://localhost:8787";
 const K = process.env.HOST_SECRET ?? "dev-secret";
 const H = { authorization: `Bearer ${K}`, "content-type": "application/json" };
 const problems = [];
 const check = (c, m) => { if (!c) problems.push(m); };
-const runSql = (text) => { const f = join(tmpdir(), `statstest-${process.pid}.sql`); writeFileSync(f, text); try { execSync(`npx wrangler d1 execute quiz-db --local --file "${f}"`, { stdio: "pipe" }); } finally { rmSync(f, { force: true }); } };
+const runSql = (text) => { const f = join(tmpdir(), `statstest-${process.pid}.sql`); writeFileSync(f, text); try { execSync(`npx wrangler d1 execute quiz-db --local${PERSIST} --file "${f}"`, { stdio: "pipe" }); } finally { rmSync(f, { force: true }); } };
 const get = (p) => fetch(HTTP + p, { headers: H });
 
 const q = (prompt, correct = "a") => ({ type: "single", prompt, options: [{ id: "a", text: "A" }, { id: "b", text: "B" }], correct: [correct], timeLimitSec: 20, points: 100 });
