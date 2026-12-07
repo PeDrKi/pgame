@@ -31,7 +31,8 @@ export function comboOf(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | 
 const isTyping = (el: EventTarget | null) => {
   const t = el as HTMLElement | null;
   if (!t || !t.tagName) return false;
-  return t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable;
+  if (t.tagName === "INPUT") return !/^(checkbox|radio|button|submit|reset|range)$/i.test((t as HTMLInputElement).type); // ô tích/nút radio không nhận chữ nên không chặn phím tắt
+  return t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable;
 };
 /** Phím Space/Enter trần trên nút, liên kết, ô tóm tắt... đã có tác dụng riêng nên không cướp. */
 const isActivatable = (el: EventTarget | null) => {

@@ -7,6 +7,7 @@ import { readQuizFile, titleFromFileName } from "./fileRead";
 import { Rich } from "./Math";
 import { cleanTags } from "../shared/text";
 import { useHotkeys } from "./hotkeys";
+import { Preview } from "./Preview";
 
 /** Đề đang soạn. `base` là nội dung lần lưu gần nhất, để biết có thay đổi chưa lưu hay không. */
 export interface EditorState { id: string | null; title: string; category: string; tags: string[]; text: string; fileName: string; base: string }
@@ -40,6 +41,7 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
   const [err, setErr] = useState("");
   const [fileErr, setFileErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const report = useMemo(() => importQuiz(text), [text]);
   const ready = report.questions.length > 0 && report.errors.length === 0;
   const patch = (p: Partial<EditorState>) => { setSaved(""); setState({ ...state, ...p }); };
@@ -98,6 +100,7 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
 
   return (
     <>
+      {previewing && ready ? <Preview title={title.trim() || "Đề không tên"} questions={report.questions} onClose={() => setPreviewing(false)} /> : null}
       <div className="phead">
         <div className="row" style={{ gap: 10 }}>
           <button className="btn sm ghost" onClick={onClose}><Icon name="back" size={18} /> Kho bộ đề</button>
@@ -205,6 +208,7 @@ export function Editor({ hostKey, categories, allTags, state, setState, onClose,
           <div className="grow">
             {err ? <span className="error" role="alert">{err}</span> : saved ? <span className="okmsg" role="status"><Icon name="check" size={18} /> {saved}</span> : <span className="muted">{ready ? `${report.questions.length} câu, sẵn sàng.` : "Cần có ít nhất một câu hợp lệ."}</span>}
           </div>
+          <button className="btn" disabled={!ready} onClick={() => setPreviewing(true)} title="Làm thử đề như học sinh, không tạo phòng và không lưu gì"><Icon name="eye" size={16} /> Chạy thử</button>
           <button className="btn" disabled={busy || !ready} onClick={() => onCreateRoom({ id, title: title.trim() || "Đề không tên", text })} title="Tạo phòng ngay với đề này, không lưu vào kho">Chỉ tạo phòng</button>
           <button className="btn" disabled={busy || !ready} onClick={() => void save()}>{busy ? "Đang lưu…" : id ? "Cập nhật đề" : "Lưu vào kho"}</button>
           <button className="btn primary" disabled={busy || !ready} onClick={() => void saveAndCreate()}><Icon name="play" size={16} /> Lưu và tạo phòng <kbd className="kbd hkbtn" aria-hidden>Ctrl+Enter</kbd></button>

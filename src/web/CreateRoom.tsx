@@ -7,6 +7,7 @@ import { importQuiz } from "./quizImport";
 import { keepOptionOrder } from "../shared/shuffle";
 import { useHotkeys } from "./hotkeys";
 import { UsageCard } from "./Usage";
+import { Preview } from "./Preview";
 
 export interface Draft { text: string; title: string; quizId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; autoNext: number; reveal: "now" | "end" | "never" }
 export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, autoNext: 0, reveal: "now" });
@@ -26,6 +27,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
   const [cat, setCat] = useState<CatFilter>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const report = useMemo(() => importQuiz(draft.text), [draft.text]);
   const ready = report.questions.length > 0 && report.errors.length === 0;
   const fixedCount = report.questions.filter(keepOptionOrder).length; // câu giữ nguyên thứ tự đáp án (Đúng/Sai, "Tất cả các ý trên"...)
@@ -56,7 +58,10 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
     } catch (e) { setListErr((e as Error).message); } finally { setPickBusy(""); }
   }
 
-  useHotkeys({ "ctrl+enter": () => { if (busy || !hostKey || !ready) return false; void create(); } });
+  useHotkeys({
+    "ctrl+enter": () => { if (busy || !hostKey || !ready) return false; void create(); },
+    "shift+p": () => { if (!ready) return false; setPreviewing(true); },
+  });
 
   async function create() {
     setErr("");
@@ -84,6 +89,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
 
   return (
     <>
+      {previewing && ready ? <Preview title={draft.title.trim() || "Đề không tên"} questions={report.questions} onClose={() => setPreviewing(false)} /> : null}
       <div className="phead">
         <div>
           <h1>Tạo phòng chơi</h1>
@@ -208,6 +214,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       <div className="actionbar">
         <div className="actionbar-in">
           <div className="grow">{err ? <span className="error" role="alert">{err}</span> : <span className="muted">{ready ? `Đã chọn ${report.questions.length} câu · ${draft.mode === "self" ? "học sinh tự làm" : "cả lớp cùng làm"}` : "Hãy chọn một đề để tạo phòng."}</span>}</div>
+          <button className="btn big" disabled={!ready} onClick={() => setPreviewing(true)} title="Làm thử đề như học sinh, không tạo phòng và không tốn hạn mức"><Icon name="eye" size={18} /> Chạy thử <kbd className="kbd hkbtn" aria-hidden>Shift+P</kbd></button>
           <button className="btn primary big" disabled={busy || !hostKey || !ready} onClick={create}>
             <Icon name="play" size={18} /> {busy ? "Đang tạo…" : ready ? `Tạo phòng với ${report.questions.length} câu` : "Tạo phòng"}
           </button>

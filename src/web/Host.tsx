@@ -163,7 +163,7 @@ export function Host() {
 
 type Tab = "create" | "library" | "reports";
 const MAIN_KEYS: HelpGroup[] = [{ title: "Giảng viên · chung", rows: [["Shift+1", "Tạo phòng"], ["Shift+2", "Kho bộ đề"], ["Shift+3", "Báo cáo"], ["Shift+/", "Mở/đóng bảng phím tắt"]] }];
-const CREATE_KEYS: HelpGroup[] = [{ title: "Giảng viên · Tạo phòng", rows: [["Ctrl+Enter", "Tạo phòng (khi đã chọn đề)"]] }];
+const CREATE_KEYS: HelpGroup[] = [{ title: "Giảng viên · Tạo phòng", rows: [["Ctrl+Enter", "Tạo phòng (khi đã chọn đề)"], ["Shift+P", "Chạy thử đề đang chọn (làm thử như học sinh)"]] }];
 const LIBRARY_KEYS: HelpGroup[] = [{ title: "Giảng viên · Kho bộ đề", rows: [["/", "Tìm đề"], ["Shift+N", "Soạn đề mới"], ["Esc", "Đóng menu ⋯"]] }];
 const EDITOR_KEYS: HelpGroup[] = [{ title: "Giảng viên · Soạn đề", rows: [["Ctrl+S", "Lưu vào kho / cập nhật đề"], ["Ctrl+Enter", "Lưu và tạo phòng"]] }];
 const ROOM_KEYS: HelpGroup[] = [{ title: "Giảng viên · Điều khiển phòng", rows: [["Space hoặc Ctrl+Enter", "Bắt đầu / Câu tiếp / Xem kết quả"], ["Ctrl+Enter", "Kết thúc câu đang chạy (cần giữ Ctrl để khỏi bấm nhầm)"], ["Shift+L", "Khóa / mở phòng"], ["Shift+Q", "Phóng to mã QR"], ["Shift+E", "Kết thúc buổi"], ["Shift+/", "Mở/đóng bảng phím tắt"], ["Esc", "Đóng cửa sổ đang mở"]] }];

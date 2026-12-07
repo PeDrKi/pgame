@@ -52,6 +52,17 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
   - Máy chủ: `GET /api/usage` cộng ước tính lượt ghi của các buổi đã kết thúc từ 00:00 UTC (cả hai giảng viên, vì chung một tài khoản Cloudflare). Công thức ở `src/shared/usage.ts` (có test, hằng số lấy từ số đo thử và cố ý nhỉnh hơn một chút).
   - Test mới: `src/shared/usage.test.ts`, `scripts/usagetest.mjs`.
 
+- **Chạy thử đề** (làm thử như học sinh trước khi mở phòng):
+  - Nút "Chạy thử" ở tab Tạo phòng (phím `Shift+P`), ở trình soạn đề và trong menu "⋯" của từng đề trong kho.
+  - Chạy hoàn toàn trong trình duyệt: không tạo phòng, không gọi máy chủ, không lưu gì nên **không tốn hạn mức** Cloudflare.
+  - Giao diện giống học sinh: A–D/1–4 để chọn, Enter gửi/câu tiếp, Space câu tiếp, ← → chuyển câu, Esc đóng. Có điểm thật (cơ bản, thưởng thời gian, thưởng chuỗi), đáp án đúng, giải thích, màn tổng kết liệt kê câu sai và "Làm lại".
+  - Hai tùy chọn: "Tính giờ như thật" và "Hiện đáp án đúng (kiểm tra đề)" để rà lỗi đáp án.
+- **Thống kê theo từng đề** (từ báo cáo các buổi đã chơi):
+  - Kho bộ đề hiện nhãn "Đã chơi N lần"; bấm nhãn hoặc chọn "Thống kê" trong menu "⋯" để xem số buổi, lượt người chơi, tỉ lệ đúng chung, điểm trung bình, xu hướng tỉ lệ đúng qua các buổi và danh sách câu khó nhất (kèm thời gian trả lời trung bình).
+  - Máy chủ: `GET /api/quizzes/:id/stats` (tối đa 20 buổi gần nhất); danh sách đề thêm `plays` và `last_played`. Logic ở `src/shared/stats.ts` (có test).
+  - Migration `0006_sessions_quiz_index.sql`: chỉ mục để đếm lượt chơi không phải quét cả bảng.
+  - Test mới: `src/shared/stats.test.ts`, `scripts/statstest.mjs`.
+
 ### Thay đổi (tiết kiệm lượt ghi của gói miễn phí Cloudflare)
 - Chế độ cả lớp: đáp án của câu hiện tại gộp vào **một dòng**, mỗi lượt trả lời tốn 1 lượt ghi thay vì 2, và chuyển câu không còn xóa từng người (trước đây 70 lượt xóa mỗi câu). Điểm của người vừa trả lời nằm ngay trong dòng đó nên phòng "ngủ" rồi nạp lại vẫn đúng điểm. Đo thử 70 người × 3 câu: khoảng 300 lượt ghi (bản cũ khoảng 700).
 - "Rời màn hình" và phím chụp màn hình không còn ghi storage ngay từng lần: giá trị nằm trong bộ nhớ và được ghi cùng lượt lưu kế tiếp (trả lời, giao câu, hiện đáp án).
@@ -70,6 +81,8 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - Phím tắt không có trên điện thoại (không có bàn phím vật lý) và không thay được nút bấm: mọi việc vẫn làm được bằng chuột/cảm ứng. Học sinh dùng bộ gõ tiếng Việt có thể đang ở giữa một chữ khi bấm phím; mã bỏ qua phím khi đang gõ dở (IME).
 - Sao lưu là file JSON của riêng PGame (không mở bằng Excel); muốn mở bằng Excel hãy dùng "Tải về (CSV)" từng đề. Chưa có xuất .xlsx.
 - Khôi phục từ sao lưu nhận biết đề trùng theo tên + danh mục + số câu; hai đề khác nhau trùng cả ba thứ này sẽ bị coi là một.
+- **Thống kê theo đề** chỉ tính các buổi được tạo từ đề trong kho ("Chỉ tạo phòng" không gắn với đề nào), chỉ tính buổi đã kết thúc và còn báo cáo. Câu hỏi được gộp theo nội dung nên câu đã sửa chữ được tính như câu mới. Mọi phép thử mới đều trên bản giả lập, chưa thử trên Cloudflare thật hay điện thoại thật.
+- Phím tắt không còn bị chặn khi tiêu điểm đang ở ô tích hoặc nút chọn (chỉ chặn ở ô nhập chữ).
 - **Con số hạn mức chỉ là ước tính**, không phải đồng hồ thật của Cloudflare: tính từ lịch sử buổi đã kết thúc, theo số đo trên bản giả lập (chưa đo trên Cloudflare thật). Buổi đang chạy hoặc bị bỏ dở không được tính; xóa báo cáo sẽ làm con số giảm; hạn mức của D1 và số yêu cầu Worker không được tính (rủi ro thấp hơn nhiều). Muốn số thật, xem Cloudflare dashboard → Durable Objects → Metrics. Nếu thấy lệch nhiều, báo lại để chỉnh hằng số.
 - Đề trong thùng rác vẫn tính vào kho cho đến khi hết 30 ngày hoặc bị xóa vĩnh viễn, nhưng không tính vào giới hạn 500.
 
