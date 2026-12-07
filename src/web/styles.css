@@ -604,3 +604,6 @@ button, .btn, a, summary, label, select { touch-action: manipulation; }
   .pvopts .check.inline { padding: 6px 10px; font-size: 14px; }
   .pvbox { gap: 8px; }
 }
+
+/* ---------- Pháo giấy ---------- */
+.confetti { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 80; }

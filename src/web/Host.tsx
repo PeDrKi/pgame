@@ -13,6 +13,7 @@ import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
 import { Dots } from "./Waiting";
 import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type HelpGroup } from "./hotkeys";
 import { UsageBanner } from "./Usage";
+import { Confetti } from "./Confetti";
 
 const KEY_STORE = "quiz:hostKey"; // bản cũ lưu thẳng mã giảng viên; giờ chỉ dùng để tự chuyển sang phiên đăng nhập
 const SESSION_STORE = "quiz:hostSession";
@@ -456,6 +457,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
 
       {stage === "finished" && (
         <>
+          <Confetti fire={podium.length ? 1 : 0} power="big" />
           <h1 style={{ textAlign: "center" }}>Kết thúc</h1>
           <Podium rows={podium} />
           <p className="muted" style={{ textAlign: "center" }}>{count} người chơi. Báo cáo buổi này được lưu tự động (có thể mất vài giây).</p>

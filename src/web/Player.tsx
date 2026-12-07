@@ -5,6 +5,7 @@ import { Rich } from "./Math";
 import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type Handler } from "./hotkeys";
 import { ShotShield } from "./ShotShield";
 import { WaitingScreen } from "./Waiting";
+import { Confetti } from "./Confetti";
 import { ReviewList, type ReviewItem } from "./Review";
 
 type Phase = "join" | "resume" | "wait" | "question" | "answered" | "reveal" | "done" | "final" | "out";
@@ -81,6 +82,8 @@ export function Player({ pin }: { pin: string }) {
   const [advancing, setAdvancing] = useState(false); // đã bấm "Câu tiếp", đang chờ server giao câu mới
   const [doneInfo, setDoneInfo] = useState<DoneInfo | null>(null);
   const [finalRank, setFinalRank] = useState<number | null>(null);
+  const [boom, setBoom] = useState<{ n: number; power: "big" | "small" }>({ n: 0, power: "big" });
+  const firedFinal = useRef(false);
   const [track, setTrack] = useState(false); // giảng viên bật theo dõi việc rời màn hình làm bài
   const [compNote, setCompNote] = useState(0); // giây vừa được bù do mất kết nối (hiện một lúc rồi tắt)
   const [rtt, setRtt] = useState(0); // độ trễ mạng đo được (mili giây, đã làm mượt)
@@ -404,7 +407,13 @@ export function Player({ pin }: { pin: string }) {
   useEffect(() => {
     if (!res || res.hidden) return;
     buzz(res.correct ? [30, 40, 60] : res.answered ? 160 : 60);
+    if (res.correct && [3, 5, 10, 15, 20].includes(res.streak)) setBoom((b) => ({ n: b.n + 1, power: "small" })); // mốc chuỗi đúng
   }, [res]);
+  // top 3 chung cuộc: bắn pháo giấy một lần
+  useEffect(() => {
+    if (phase !== "final") { firedFinal.current = false; return; }
+    if (finalRank && finalRank <= 3 && !firedFinal.current) { firedFinal.current = true; setBoom((b) => ({ n: b.n + 1, power: "big" })); }
+  }, [phase, finalRank]);
   const [help, setHelp] = useState(false);
   keys["shift+/"] = () => { setHelp((h) => !h); };
   useHotkeys(keys); // các phím chọn/chuyển câu tự bỏ qua khi không đúng bước nên bật ở mọi bước
@@ -611,12 +620,13 @@ export function Player({ pin }: { pin: string }) {
           <div className="card" style={{ textAlign: "center" }}>
             <div className="muted">Điểm của bạn</div>
             <div className="bignum">{score}</div>
-            {finalRank ? <p style={{ fontSize: 20, fontWeight: 700 }}>Hạng {finalRank}{podium.length ? "" : ""}</p> : null}
+            {finalRank ? <p style={{ fontSize: 20, fontWeight: 700 }}>{finalRank <= 3 ? ["🥇", "🥈", "🥉"][finalRank - 1] + " " : ""}Hạng {finalRank}</p> : null}
           </div>
           {reviewBlock}
           <div style={{ textAlign: "center" }}><a className="btn primary" href="/">Chơi tiếp</a></div>
         </>
       )}
+      <Confetti fire={boom.n} power={boom.power} />
       <div className="hkfoot hkbtn"><button className="btn sm ghost" onClick={() => setHelp(true)}>Phím tắt (Shift + /)</button></div>
       {help ? <HotkeyHelp groups={STUDENT_KEYS} note={false} onClose={() => setHelp(false)} /> : null}
     </main>
