@@ -1,3 +1,4 @@
+import { SrAnnouncer, plain, type Notice } from "./announce";
 import { useEffect, useRef, useState } from "react";
 import { openSocket, type Msg } from "./lib";
 import { api, ApiError, setUnauthorizedHandler } from "./api";
@@ -248,7 +249,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             if (Array.isArray(m.prompts)) setPrompts(m.prompts);
             if (m.status === "lobby") setStage("lobby");
             else if (m.status === "running") setStage("running");
-            else if (m.status === "question" && m.question) { setQ(stampQuestion(m.question)); setRev(null); setStage("question"); }
+            else if (m.status === "question" && m.question) { setQ(stampQuestion(m.question)); setRev(null); setProgress((p) => ({ answered: 0, total: p.total })); setStage("question"); }
             else if (m.status === "finished") { setPodium(m.podium ?? []); setStage("finished"); }
             else {
               if (m.question) setQ(stampQuestion(m.question));
@@ -267,7 +268,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             setProgress({ answered: m.answered, total: m.total });
             setCount(m.players.length);
             break;
-          case "question": setQ(stampQuestion(m)); setRev(null); setStage("question"); break;
+          case "question": setQ(stampQuestion(m)); setRev(null); setProgress((p) => ({ answered: 0, total: p.total })); setStage("question"); break;
           case "reveal": setRev(m as unknown as RevealInfo); setStage("reveal"); break;
           case "final": setPodium(m.podium); setCount(m.count); setStage("finished"); break;
         }
@@ -283,6 +284,18 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const [showQr, setShowQr] = useState(false);
   const kickRow = (r: DashRow) => { if (online && confirm(`Loại "${personLabel(r)}" khỏi phòng?`)) send("kick", { playerId: r.id }); };
   const kick = (p: RosterPlayer) => { if (online && confirm(`Loại "${personLabel(p)}" khỏi phòng?`)) send("kick", { playerId: p.id }); };
+
+  // Thông báo cho trình đọc màn hình: mốc nửa lớp / cả lớp đã trả lời, lúc hiện đáp án, lúc kết thúc (không đọc từng người trả lời để khỏi ồn khi lớp đông)
+  let notice: Notice | null = null;
+  if (stage === "reveal" && rev && q) {
+    const ans = q.options.map((o, i) => ({ o, i })).filter(({ o }) => rev.correct.includes(o.id)).map(({ o, i }) => `${"ABCDEFGH"[i]}, ${plain(o.text)}`).join("; ");
+    notice = { key: `reveal-${q.pos}`, text: `Đã hiện đáp án câu ${q.pos + 1}. Đáp án đúng: ${ans}.${rev.top5?.[0] ? ` Dẫn đầu: ${rev.top5[0].nick}, ${rev.top5[0].score} điểm.` : ""}` };
+  } else if (stage === "question" && q && progress.total > 0 && progress.answered > 0) {
+    const level = progress.answered >= progress.total ? 2 : progress.answered * 2 >= progress.total ? 1 : 0;
+    if (level) notice = { key: `ms-${q.pos}-${level}`, text: level === 2 ? `Cả ${progress.total} học sinh đã trả lời câu ${q.pos + 1}.` : `Một nửa lớp đã trả lời: ${progress.answered} trên ${progress.total}.` };
+  } else if (stage === "finished") {
+    notice = { key: "finished", text: podium[0] ? `Kết thúc. Hạng nhất: ${podium[0].nick}, ${podium[0].score} điểm.` : "Kết thúc." };
+  }
 
   // Phím tắt trong phòng. Chuyển bước có khoảng chờ 0,7 giây để lỡ bấm đúp không nhảy hai câu; lệnh next/skip còn kèm số câu hiện tại.
   const [help, setHelp] = useState(false);
@@ -330,6 +343,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
         </div>
       </header>
       <main className="tmain room">
+        <SrAnnouncer q={q} active={stage === "question"} notice={notice} />
 
       {!online && stage !== "connecting" ? (
         <div className="offline" role="status">
@@ -407,7 +421,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
           {q.qtype === "multi" ? <p className="muted">Câu có nhiều đáp án đúng: học sinh chọn tất cả rồi bấm Gửi.</p> : null}
           {shuffleO ? <p className="muted small">Mỗi học sinh thấy thứ tự đáp án khác nhau: hãy đọc nội dung đáp án, đừng đọc theo chữ cái A/B/C/D.</p> : null}
           <Options options={q.options} />
-          <div className="card" aria-live="polite">
+          <div className="card">
             <div className="row spread">
               <strong>Đã trả lời {progress.answered}/{progress.total}</strong>
               {progress.total > progress.answered ? <span className="muted">còn {progress.total - progress.answered} người</span> : <span className="muted">đã đủ</span>}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { openSocket, type Msg } from "./lib";
+import { SrAnnouncer, plain, type Notice } from "./announce";
 import { buzz, CountUp, Options, Podium, stampQuestion, styleAt, Timer, useCountdown, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
 import { HotkeyHelp, STUDENT_KEYS, useHotkeys, type Handler } from "./hotkeys";
@@ -117,6 +118,19 @@ export function Player({ pin }: { pin: string }) {
   const inQuestion = phase === "question" || phase === "answered";
   const cd = useCountdown(inQuestion ? q : null);
   const timeUp = inQuestion && cd.secs === 0; // đồng hồ trên máy này đã về 0: khóa nút (server vẫn nhận đáp án đến muộn do mạng yếu, trong giới hạn bù)
+  // Thông báo cho trình đọc màn hình khi có kết quả câu hỏi hoặc khi kết thúc
+  let notice: Notice | null = null;
+  if (phase === "reveal" && q && res && rev) {
+    const pts = res.hidden ? "" : ` ${res.points} điểm.`;
+    const verdict = res.hidden ? (res.answered ? "Đã ghi nhận đáp án." : "Hết giờ.") : res.correct ? "Đúng!" : res.answered ? "Chưa đúng." : "Hết giờ.";
+    const ans = !rev.hidden && rev.correct.length ? ` Đáp án đúng: ${q.options.map((o, i) => ({ o, i })).filter(({ o }) => rev.correct.includes(o.id)).map(({ o, i }) => `${"ABCDEFGH"[i]}, ${plain(o.text)}`).join("; ")}.` : "";
+    const rk = !res.hidden && res.rank ? ` Hạng ${res.rank}.` : "";
+    notice = { key: `reveal-${q.pos}`, text: `Kết quả câu ${q.pos + 1}: ${verdict}${pts}${ans}${rk}` };
+  } else if (phase === "final" && finalRank) {
+    notice = { key: "final", text: `Kết thúc. Bạn xếp hạng ${finalRank} với ${score} điểm.` };
+  } else if (phase === "done") {
+    notice = { key: "done", text: "Bạn đã làm xong bài. Chờ giảng viên kết thúc để xem kết quả cuối." };
+  }
 
   /** Gửi các lần rời màn hình chưa báo được (khi đã nối lại). */
   const flushAway = () => {
@@ -519,6 +533,7 @@ export function Player({ pin }: { pin: string }) {
   return (
     <main className="screen">
       <h1 className="sr-only">Phòng {pin}</h1>
+      <SrAnnouncer q={q} active={inQuestion} quiet={phase === "answered"} notice={notice} />
       <ShotShield nick={me || nick} pin={pin} active={shield && (inQuestion || phase === "reveal")} onShot={() => sock.current?.send({ type: "shot" })} />
       {!connected ? (
         <div className="offline" role="status">
@@ -575,7 +590,7 @@ export function Player({ pin }: { pin: string }) {
           )}
           {phase === "answered" && sendState === "sent" && <p className="muted" role="status">Đã gửi đáp án ✓ Chờ kết quả…</p>}
           {phase === "answered" && sendState === "late" && <p className="warn" role="status">Đã quá giờ nên đáp án không được tính. Chờ kết quả…</p>}
-          {phase === "question" && timeUp && <p className="muted" role="status">Hết giờ. Đang chốt kết quả…</p>}
+          {phase === "question" && timeUp && <p className="muted">Hết giờ. Đang chốt kết quả…</p>}
         </>
       )}
 

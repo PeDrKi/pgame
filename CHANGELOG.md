@@ -2,6 +2,20 @@
 
 Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 
+## 2026-12-09
+
+### Thêm
+- **Trình soạn biểu mẫu: dán nhiều câu từ Word.** Nút "Dán từ Word" mở hộp thoại: dán cả đề, xem trước các câu đọc được (kèm cảnh báo), chọn thời gian/điểm rồi thêm vào biểu mẫu. Nhận `Câu 1.`/`Question 1`/`1.`, phương án `A.`/`B)`, `Đáp án: A, C`, dấu `*`/`✓`/`(đúng)`, `Giải thích:`, nhiều dòng; dán trực tiếp từ Word thì phương án in đậm/gạch chân/tô đỏ được hiểu là đáp án đúng. (`wordParse.ts` + test, `WordPaste.tsx`)
+- **Hoàn tác khi xóa câu** thay cho hộp thoại xác nhận: thanh Hoàn tác không tự biến mất, xếp chồng nhiều lần xóa, `Ctrl+Z` ngoài ô nhập, đọc lên cho trình đọc màn hình.
+- **Kéo thả đổi thứ tự câu** (chuột và cảm ứng, tự cuộn ở mép, Esc huỷ) cùng mũi tên lên/xuống trên nút nắm cho bàn phím; nút lên/xuống cũ vẫn còn.
+- **Thông báo cho trình đọc màn hình khi chơi** (`announce.tsx`, `speech.ts` + test): câu mới (đề + phương án, công thức toán đọc thành lời), còn 10 giây, còn 5 giây, hết giờ, kết quả, kết thúc; giảng viên nghe mốc nửa lớp/cả lớp đã trả lời. Bỏ `aria-live` ở thẻ tiến độ trả lời của giảng viên (đọc từng người rất ồn khi lớp đông) và ở dòng "Hết giờ…" của học sinh (nay do vùng thông báo đảm nhiệm).
+- **Bộ e2e chạy song song**: `--jobs N` (mặc định một nửa số lõi, tối đa 4), mỗi luồng một máy chủ thử + dữ liệu + thư mục kết quả riêng; kịch bản lâu nhất phát trước; tự thử lại 1 lần và báo riêng các kịch bản chỉ đạt sau khi thử lại; CI dùng `--jobs 2`. Đo trên máy 2 lõi: ≈ 7 phút với 3 luồng so với ≈ 19 phút cộng dồn.
+- Kịch bản e2e mới: `formx` (dán, hoàn tác, kéo thả chuột/cảm ứng/bàn phím), `srlive` (nội dung và thứ tự các thông báo trình đọc màn hình ở cả hai phía).
+
+### Sửa
+- Kịch bản `a11y` trước đây không bao giờ tới màn hình kết quả cuối của giảng viên (bấm nhầm tên nút "Xem kết quả"): đã sửa.
+- Kịch bản `kick` chờ cố định 0,6 giây cho tiến độ trả lời nên chập chờn khi máy bận: nay chờ đến khi thấy.
+
 ## 2026-12-08
 
 ### Thay đổi quan trọng

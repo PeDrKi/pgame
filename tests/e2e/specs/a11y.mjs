@@ -66,6 +66,14 @@ await goEditor(host); await clickBtn(host, "Dùng đề mẫu"); await sleep(500
 await audit(host, "giảng viên · soạn đề (bảng/CSV)");
 await clickBtn(host, "Biểu mẫu"); await sleep(500);
 await audit(host, "giảng viên · soạn đề (biểu mẫu)");
+// hộp thoại Dán từ Word (có nội dung xem trước) và thanh Hoàn tác sau khi xóa một câu
+await clickBtn(host, "Dán từ Word"); await sleep(400);
+await host.$eval("#wp-text", (el) => { el.value = "Câu 1. Thủ đô?\nA. Huế\nB. Hà Nội\nĐáp án: B\nCâu 2. Thiếu đáp án\nA. x\nB. y"; el.dispatchEvent(new Event("input", { bubbles: true })); }); await sleep(400);
+await audit(host, "giảng viên · soạn đề, hộp thoại dán từ Word");
+await host.keyboard.press("Escape"); await sleep(300);
+await host.evaluate(() => document.querySelector('button[aria-label="Xóa câu 1"]')?.click()); await sleep(400);
+await audit(host, "giảng viên · soạn đề (biểu mẫu), thanh Hoàn tác");
+await clickBtn(host, "Hoàn tác"); await sleep(300);
 await host.evaluate(() => { const i = document.querySelector('.qcard input[type=text]'); i && (i.value = ""); });
 await clickBtn(host, "Chạy thử"); await sleep(600);
 await audit(host, "giảng viên · chạy thử đề");
@@ -95,7 +103,7 @@ await audit(stu, "học sinh · kết quả câu");
 await clickBtn(host, "Câu tiếp"); await sleep(800);
 await stu.evaluate(() => document.querySelector("button.opt")?.click()); await sleep(500);
 await clickBtn(host, "Kết thúc câu"); await sleep(1200);
-await clickBtn(host, "Xem kết quả cuối") || await clickBtn(host, "Kết thúc buổi") || await clickBtn(host, "Câu tiếp"); await sleep(1500);
+await clickBtn(host, "Xem kết quả"); await sleep(1500);
 await audit(host, "giảng viên · kết quả cuối");
 await audit(stu, "học sinh · kết quả cuối");
 check(await stu.evaluate(() => [...document.querySelectorAll("canvas.confetti")].every((c) => c.getAttribute("aria-hidden") === "true")), "canvas pháo giấy phải ẩn với trình đọc màn hình (aria-hidden)");

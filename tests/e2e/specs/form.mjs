@@ -81,7 +81,7 @@ await click(p, 'button[aria-label="Chuyển câu 4 lên"]'); await click(p, 'but
 cs = await cards(p); check(cs.map((c) => c.prompt.slice(0, 6)).join("|") === "Tính $|Thủ đô|Số ngu|Thủ đô", "di chuyển sai: " + cs.map((c) => c.prompt.slice(0, 6)));
 check(await p.$eval('button[aria-label="Chuyển câu 1 lên"]', (e) => e.disabled), "câu đầu không được chuyển lên");
 await sleep(700); // chờ cuộn mượt xong, nếu không con trỏ có thể trúng nút khác
-await click(p, 'button[aria-label="Xóa câu 3"]'); await sleep(400); // hộp thoại xác nhận được tự chấp nhận
+await click(p, 'button[aria-label="Xóa câu 3"]'); await sleep(400); // xóa ngay, có thanh Hoàn tác (không còn hộp thoại xác nhận)
 cs = await cards(p); check(cs.length === 3 && !cs.some((c) => c.prompt.startsWith("Số nguyên")), "xóa câu sai: " + JSON.stringify(cs));
 check(await p.$eval('[role="status"].sr-only', (e) => /Đã xóa câu 3/.test(e.textContent)), "thiếu thông báo cho trình đọc màn hình khi xóa câu");
 
