@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useHotkeys } from "./hotkeys";
 import { Icon } from "./icons";
 import { Rich } from "./Math";
 import { MAX_QUESTIONS } from "./quizImport";
+import { WordPaste } from "./WordPaste";
 import { blankDraft, canAdd, draftIssue, draftsToText, isBlankDraft, LETTERS, MAX_POINTS, TIME_PRESETS, textToDrafts, toggleCorrect, withType, type Draft } from "./formModel";
 
 /**
@@ -15,12 +17,18 @@ export function FormEditor({ text, onText }: { text: string; onText: (t: string)
   const emitted = useRef<string[]>([text]);
   const focusKey = useRef<string | null>(null);
   const [showAll, setShowAll] = useState(false); // đã bấm "Đến câu cần sửa": hiện lỗi ở mọi thẻ
+  // Câu vừa xóa (mới nhất ở cuối) để "Hoàn tác"; không tự biến mất để người dùng bàn phím/đọc màn hình không bị lỡ
+  const [trash, setTrash] = useState<{ d: Draft; at: number; no: number }[]>([]);
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null); // đang kéo thả: từ vị trí nào, thả vào vị trí nào
+  const dragRef = useRef<{ from: number; to: number; y: number; id: number } | null>(null);
+  const [pasteOpen, setPasteOpen] = useState(false); // hộp thoại "Dán từ Word"
   const [live, setLive] = useState(""); // thông báo cho trình đọc màn hình (thêm/xóa/di chuyển câu)
 
   useEffect(() => {
     if (!emitted.current.includes(text)) {
       emitted.current = [text];
       setDrafts(startDrafts(text));
+      setTrash([]);
     }
   }, [text]);
 
@@ -38,16 +46,93 @@ export function FormEditor({ text, onText }: { text: string; onText: (t: string)
   const edit = (i: number, d: Draft) => commit(drafts.map((x, k) => (k === i ? d : x)));
   const add = () => { const d = blankDraft(); focusKey.current = d.key; commit([...drafts, d], `Đã thêm câu ${drafts.length + 1}`); };
   const remove = (i: number) => {
-    if (!isBlankDraft(drafts[i]) && !confirm(`Xóa câu ${i + 1}?`)) return;
-    commit(drafts.filter((_, k) => k !== i), `Đã xóa câu ${i + 1}`);
+    const d = drafts[i];
+    const next = drafts.filter((_, k) => k !== i);
+    if (isBlankDraft(d)) { commit(next, `Đã xóa câu ${i + 1}`); return; }
+    setTrash((t) => [...t.slice(-19), { d, at: i, no: i + 1 }]);
+    const nb = next[Math.min(i, next.length - 1)];
+    if (nb) focusKey.current = nb.key;
+    commit(next, `Đã xóa câu ${i + 1}. Nhấn nút Hoàn tác để khôi phục`);
+  };
+  const undo = () => {
+    const last = trash[trash.length - 1];
+    if (!last || !canAdd(drafts.length)) return;
+    const at = Math.min(last.at, drafts.length);
+    const base = drafts.length === 1 && isBlankDraft(drafts[0]) ? [] : drafts; // đề chỉ còn một thẻ trống thì thay luôn
+    const at2 = Math.min(at, base.length);
+    setTrash(trash.slice(0, -1));
+    focusKey.current = last.d.key;
+    commit([...base.slice(0, at2), last.d, ...base.slice(at2)], `Đã khôi phục câu ${at2 + 1}`);
+  };
+  useHotkeys({
+    "ctrl+z": (e) => {
+      const t = e.target as HTMLElement | null;
+      if (!trash.length || pasteOpen || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !/^(checkbox|radio|button)$/i.test((t as HTMLInputElement).type || "")) || t?.isContentEditable) return false; // đang gõ chữ: giữ Hoàn tác của ô nhập
+      undo(); return true;
+    },
+  });
+  const addMany = (ds: Draft[]) => {
+    // bỏ các câu trống ở cuối (thường là câu mẫu trống ban đầu) trước khi nối thêm
+    const base = [...drafts]; while (base.length && isBlankDraft(base[base.length - 1])) base.pop();
+    const next = [...base, ...ds].slice(0, MAX_QUESTIONS);
+    const added = next.length - base.length;
+    if (added > 0) focusKey.current = next[base.length].key;
+    setPasteOpen(false);
+    commit(next, `Đã thêm ${added} câu từ văn bản dán, từ câu ${base.length + 1} đến câu ${next.length}`);
   };
   const dup = (i: number) => { const c = { ...drafts[i], key: blankDraft().key, options: [...drafts[i].options] as Draft["options"], correct: [...drafts[i].correct] }; focusKey.current = c.key; commit([...drafts.slice(0, i + 1), c, ...drafts.slice(i + 1)], `Đã nhân bản câu ${i + 1} thành câu ${i + 2}`); };
-  const move = (i: number, to: number) => {
-    if (to < 0 || to >= drafts.length) return;
-    const a = [...drafts]; [a[i], a[to]] = [a[to], a[i]];
+  const move = (i: number, to: number, keepHandle = false) => {
+    if (to < 0 || to >= drafts.length || to === i) return;
+    const a = [...drafts]; const [x] = a.splice(i, 1); a.splice(to, 0, x);
     commit(a, `Câu ${i + 1} đã chuyển ${to < i ? "lên" : "xuống"} vị trí ${to + 1}`);
-    setTimeout(() => document.getElementById(`q-card-${a[to].key}`)?.scrollIntoView({ block: "nearest" }), 0);
+    setTimeout(() => {
+      if (keepHandle) document.getElementById(`q-handle-${x.key}`)?.focus({ preventScroll: true });
+      document.getElementById(`q-card-${x.key}`)?.scrollIntoView({ block: "nearest" });
+    }, 0);
   };
+
+  // Kéo thả bằng chuột/cảm ứng qua con trỏ (pointer events) trên nút nắm; bàn phím dùng mũi tên trên chính nút nắm hoặc nút lên/xuống
+  const slotAt = (y: number, from: number) => {
+    const els = [...document.querySelectorAll<HTMLElement>(".qcards > .qcard")];
+    let to = 0;
+    els.forEach((el, k) => { if (k === from) return; const r = el.getBoundingClientRect(); if (y > r.top + r.height / 2) to++; });
+    return Math.min(to, els.length - 1);
+  };
+  const dragStart = (i: number, e: React.PointerEvent) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    dragRef.current = { from: i, to: i, y: e.clientY, id: e.pointerId };
+    setDrag({ from: i, to: i });
+  };
+  const dragMove = (e: React.PointerEvent) => {
+    const r = dragRef.current; if (!r) return;
+    r.y = e.clientY;
+    const to = slotAt(e.clientY, r.from);
+    if (to !== r.to) { r.to = to; setDrag({ from: r.from, to }); }
+  };
+  const dragEnd = (cancel: boolean) => {
+    const r = dragRef.current; if (!r) return;
+    dragRef.current = null; setDrag(null);
+    if (!cancel && r.to !== r.from) move(r.from, r.to, true);
+    else document.getElementById(`q-handle-${drafts[r.from]?.key}`)?.focus({ preventScroll: true });
+  };
+  useEffect(() => { // cuộn trang khi kéo sát mép trên/dưới
+    if (!drag) return;
+    const t = setInterval(() => {
+      const r = dragRef.current; if (!r) return;
+      const h = window.innerHeight;
+      const dy = r.y < 90 ? -14 : r.y > h - 110 ? 14 : 0;
+      if (dy) { window.scrollBy(0, dy); const to = slotAt(r.y, r.from); if (to !== r.to) { r.to = to; setDrag({ from: r.from, to }); } }
+    }, 16);
+    return () => clearInterval(t);
+  }, [drag !== null]);
+  useEffect(() => { // Esc huỷ thao tác kéo
+    if (!drag) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); dragEnd(true); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [drag !== null]);
 
   const gotoBad = () => {
     setShowAll(true);
@@ -60,17 +145,28 @@ export function FormEditor({ text, onText }: { text: string; onText: (t: string)
   return (
     <div className="formed">
       <div role="status" aria-live="polite" className="sr-only">{live}</div>
+      {trash.length ? (
+        <div className="formundo" role="group" aria-label="Hoàn tác xóa câu">
+          <span>Đã xóa câu {trash[trash.length - 1].no}{trash.length > 1 ? ` (và ${trash.length - 1} câu xóa trước đó có thể khôi phục)` : ""}.</span>
+          <button type="button" className="btn sm" onClick={undo} disabled={!canAdd(drafts.length)}>Hoàn tác</button>
+          <button type="button" className="btn sm ghost icononly" onClick={() => setTrash([])} aria-label="Bỏ qua, không hoàn tác nữa" title="Đóng"><Icon name="close" size={16} /></button>
+        </div>
+      ) : null}
       {drafts.length === 0 ? <p className="muted">Chưa có câu nào. Bấm “Thêm câu hỏi” để bắt đầu.</p> : null}
       <ol className="qcards">
         {drafts.map((d, i) => (
-          <QCard key={d.key} d={d} i={i} n={drafts.length} onChange={(x) => edit(i, x)} onRemove={() => remove(i)} onDup={() => dup(i)} onMove={(to) => move(i, to)} canDup={canAdd(drafts.length)} showAll={showAll} />
+          <QCard key={d.key} d={d} i={i} n={drafts.length} onChange={(x) => edit(i, x)} onRemove={() => remove(i)} onDup={() => dup(i)} onMove={(to, keep) => move(i, to, keep)} canDup={canAdd(drafts.length)} showAll={showAll}
+            dragState={!drag ? "" : drag.from === i ? "dragging" : drag.to === i ? (drag.to > drag.from ? "drop-after" : "drop-before") : ""}
+            onDragStart={(e) => dragStart(i, e)} onDragMove={dragMove} onDragEnd={dragEnd} />
         ))}
       </ol>
       <div className="row formfoot">
         <button type="button" className="btn" onClick={add} disabled={!canAdd(drafts.length)}><Icon name="plus" size={16} /> Thêm câu hỏi</button>
+        <button type="button" className="btn" onClick={() => setPasteOpen(true)} disabled={!canAdd(drafts.length)} aria-haspopup="dialog"><Icon name="copy" size={16} /> Dán từ Word</button>
         <span className="muted small" role="status">{used} câu{bad ? ` · ${bad} câu cần sửa` : used ? " · đều hợp lệ" : ""}{!canAdd(drafts.length) ? ` · tối đa ${MAX_QUESTIONS} câu` : ""}</span>
         {bad ? <button type="button" className="btn sm" onClick={gotoBad}>Đến câu cần sửa</button> : null}
       </div>
+      {pasteOpen ? <WordPaste room={MAX_QUESTIONS - drafts.filter((d, k) => !(isBlankDraft(d) && drafts.slice(k).every(isBlankDraft))).length} onAdd={addMany} onClose={() => setPasteOpen(false)} /> : null}
     </div>
   );
 }
@@ -83,7 +179,7 @@ function startDrafts(text: string): Draft[] {
 
 const timeKind = (t: string) => (t === "none" ? "none" : (TIME_PRESETS as readonly number[]).includes(Number(t)) && String(Number(t)) === t ? t : "custom");
 
-function QCard({ d, i, n, onChange, onRemove, onDup, onMove, canDup, showAll }: { d: Draft; i: number; n: number; onChange: (d: Draft) => void; onRemove: () => void; onDup: () => void; onMove: (to: number) => void; canDup: boolean; showAll: boolean }) {
+function QCard({ d, i, n, onChange, onRemove, onDup, onMove, canDup, showAll, dragState, onDragStart, onDragMove, onDragEnd }: { d: Draft; i: number; n: number; onChange: (d: Draft) => void; onRemove: () => void; onDup: () => void; onMove: (to: number, keepHandle?: boolean) => void; canDup: boolean; showAll: boolean; dragState: string; onDragStart: (e: React.PointerEvent) => void; onDragMove: (e: React.PointerEvent) => void; onDragEnd: (cancel: boolean) => void }) {
   const id = d.key;
   const no = i + 1;
   const issue = isBlankDraft(d) ? null : draftIssue(d);
@@ -93,8 +189,23 @@ function QCard({ d, i, n, onChange, onRemove, onDup, onMove, canDup, showAll }: 
   const kind = customTime ? "custom" : timeKind(d.time);
   const multi = d.type === "multi";
   return (
-    <li className={`qcard${showIssue ? " bad" : ""}`} id={`q-card-${id}`} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTouched(true); }}>
+    <li className={`qcard${showIssue ? " bad" : ""}${dragState ? " " + dragState : ""}`} id={`q-card-${id}`} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTouched(true); }}>
       <div className="qcard-head">
+        <button
+          type="button"
+          id={`q-handle-${id}`}
+          className="draghandle"
+          aria-label={`Kéo để đổi thứ tự câu ${no}. Bàn phím: mũi tên lên hoặc xuống`}
+          title="Kéo để đổi thứ tự"
+          onPointerDown={onDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={() => onDragEnd(false)}
+          onPointerCancel={() => onDragEnd(true)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp") { e.preventDefault(); onMove(i - 1, true); }
+            else if (e.key === "ArrowDown") { e.preventDefault(); onMove(i + 1, true); }
+          }}
+        ><Icon name="grip" size={18} /></button>
         <h3 id={`q-h-${id}`}>Câu {no}</h3>
         <div className="seg" role="group" aria-label={`Kiểu câu ${no}`}>
           <button type="button" className={!multi ? "on" : ""} aria-pressed={!multi} onClick={() => onChange(withType(d, "single"))}>Một đáp án đúng</button>

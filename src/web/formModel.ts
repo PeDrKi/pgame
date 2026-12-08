@@ -1,5 +1,6 @@
 // Mô hình cho trình soạn đề dạng biểu mẫu. Nội dung đề luôn lưu dạng văn bản (bảng/CSV); biểu mẫu chỉ là cách sửa khác:
 // đọc văn bản thành các "bản nháp" câu hỏi (cho phép câu chưa hợp lệ để sửa dần) và ghi ngược lại thành CSV.
+import type { ParsedQuestion } from "./wordParse";
 import { checkQuestion, csvCell, MAX_POINTS, MAX_QUESTIONS, readTable, type QType } from "./quizImport";
 
 export const LETTERS = ["a", "b", "c", "d"] as const;
@@ -87,3 +88,13 @@ export function toggleCorrect(d: Draft, i: number): Draft {
 
 export const canAdd = (n: number) => n < MAX_QUESTIONS;
 export { MAX_POINTS };
+
+/** Chuyển các câu đọc được từ văn bản Word thành bản nháp biểu mẫu (câu thiếu đáp án vẫn giữ để sửa). */
+export function parsedToDrafts(qs: ParsedQuestion[], def: { time: string; points: string }): Draft[] {
+  return qs.map((q) => {
+    const opts = q.options.slice(0, 4);
+    while (opts.length < 4) opts.push("");
+    const correct = q.correct.filter((i) => i < 4);
+    return { key: newKey(), type: correct.length > 1 ? "multi" : "single", prompt: q.prompt, options: opts as Draft["options"], correct, time: def.time, points: def.points, explanation: q.explanation };
+  });
+}

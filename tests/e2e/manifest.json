@@ -10,6 +10,16 @@
   "pass": "Không có vấn đề"
  },
  {
+  "name": "formx",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
+  "name": "srlive",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
   "name": "a11y",
   "kind": "browser",
   "pass": "Không có vấn đề",

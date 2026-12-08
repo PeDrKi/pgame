@@ -654,3 +654,36 @@ input[aria-invalid="true"] { border-color: var(--error); }
 /* Thanh dính trên/dưới không được che ô đang focus hoặc đang cuộn tới (WCAG 2.4.11) */
 html { scroll-padding-top: 72px; scroll-padding-bottom: 104px; }
 .h3like { font-size: 1.17em; }
+
+/* Hộp thoại dán nhiều câu từ Word */
+.wppanel { align-items: stretch; text-align: left; width: min(94vw, 720px); max-height: 92vh; overflow: auto; gap: 10px; }
+.wp-title { margin: 0; font-size: 1.25rem; }
+.wp-help { margin: 0; }
+.wp-text { min-height: 150px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
+.wp-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.wp-opts .field input, .wp-opts .field select { margin-top: 6px; }
+.wp-result { min-height: 1.4em; }
+.wp-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+.wp-list > li { padding: 6px 8px; border-radius: 8px; background: var(--surface-2, color-mix(in srgb, var(--text) 5%, var(--surface))); }
+.wp-q { overflow-wrap: anywhere; }
+.wp-o { margin: 4px 0 0; padding: 0 0 0 4px; list-style: none; display: grid; gap: 2px; font-size: 14px; }
+.wp-o li { overflow-wrap: anywhere; }
+.wp-o li.ok { font-weight: 700; color: #047857; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wp-o li.ok { color: #6ee7b7; } }
+:root[data-theme="dark"] .wp-o li.ok { color: #6ee7b7; }
+.wp-foot { justify-content: flex-end; gap: 10px; position: sticky; bottom: -20px; background: var(--surface); padding: 10px 0 4px; }
+@media (max-width: 520px) { .wp-opts { grid-template-columns: 1fr; } }
+
+/* Kéo thả đổi thứ tự câu và thanh Hoàn tác */
+.draghandle { appearance: none; border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 8px; width: 36px; height: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; user-select: none; flex: none; }
+.draghandle:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.draghandle:active { cursor: grabbing; }
+.qcard-head h3 { margin-right: auto; }
+.qcard.dragging { opacity: .55; outline: 2px dashed var(--primary); outline-offset: 2px; }
+.qcard.drop-before { box-shadow: 0 -6px 0 -2px var(--primary); }
+.qcard.drop-after { box-shadow: 0 6px 0 -2px var(--primary); }
+body:has(.qcard.dragging) { cursor: grabbing; user-select: none; }
+.formundo { position: sticky; top: 72px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+.formundo span { flex: 1 1 200px; }
+.formundo .btn { background: var(--bg); color: var(--text); }
+.formundo .btn.ghost { background: transparent; color: var(--bg); }
