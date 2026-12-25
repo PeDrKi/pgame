@@ -9,6 +9,9 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - README sửa các chỗ không còn đúng: cách tính giờ khi kết thúc sớm, bù giờ khi rớt mạng, người bị loại, các mục "chưa có", tên tab, dung lượng trang.
 
 ### Bảo mật và dữ liệu cá nhân
+- Chống chiếm chỗ: phòng không có danh sách lớp chỉ nhận tối đa 150 người từ một mạng; tối đa 600 kết nối cùng lúc từ một mạng.
+- Chống dò PIN: mỗi mạng thử tối đa 40 PIN lạ trong 10 phút (`PinGuard`); `/api/rooms/<PIN>/status` cần đăng nhập.
+- Khóa đăng nhập: tính lần thử trước khi so mã trong một câu lệnh (gửi dồn cùng lúc không lách được), khóa trong phòng được lưu lại nên không mất khi phòng ngủ, IPv6 đếm theo dải /64.
 - Phòng đã kết thúc tự xóa sau 24 giờ; ẩn danh hoặc xóa báo cáo thì xóa luôn dữ liệu trong phòng (trước đây họ tên, MSSV vẫn còn ở đó).
 - Dọn dữ liệu quá hạn theo lịch hằng ngày (`scheduled`), không phụ thuộc việc giảng viên mở trang.
 - CSV báo cáo: ô chữ bắt đầu bằng `=`, `+`, `-`, `@` có thêm dấu nháy đơn để Excel không chạy như công thức.

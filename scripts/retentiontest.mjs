@@ -85,9 +85,9 @@ for (const [how, method, body] of [["ẩn danh", "PATCH", { anonymize: true }], 
   check(s && s.avg_score > 0 && s.avg_time_ms > 0, "danh sách báo cáo phải có điểm và thời gian trung bình: " + JSON.stringify(s));
   const back = await open(pin); back?.send(JSON.stringify({ type: "rejoin", token })); await sleep(300);
   check(back?.m[0]?.sid === "21001235", `trước khi ${how}, học sinh phải vào lại xem được kết quả`);
-  check((await call(K2, `/api/sessions/${s.id}`, method, body)).status !== 500 && (await fetch(`${HTTP}/api/rooms/${pin}/status`)).status === 200, "giảng viên khác không xóa được phòng");
+  check((await call(K2, `/api/sessions/${s.id}`, method, body)).status !== 500 && (await call(K1, `/api/rooms/${pin}/status`)).status === 200, "giảng viên khác không xóa được phòng");
   check((await call(K1, `/api/sessions/${s.id}`, method, body)).status === 200, `${how} phải 200`);
-  check((await fetch(`${HTTP}/api/rooms/${pin}/status`)).status === 404 && (await open(pin)) === null, `sau khi ${how}, phòng phải biến mất cùng họ tên, MSSV`);
+  check((await call(K1, `/api/rooms/${pin}/status`)).status === 404 && (await open(pin)) === null, `sau khi ${how}, phòng phải biến mất cùng họ tên, MSSV`);
   await call(K1, `/api/sessions/${s.id}`, "DELETE");
 }
 

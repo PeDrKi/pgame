@@ -16,7 +16,7 @@ import { fold } from "../shared/text";
 import { matchRoster, rosterToMap, type RosterStudent } from "../shared/roster";
 import { optionsFor, permutation, shuffled } from "../shared/shuffle";
 import { ownerOf } from "./teachers";
-import { maxFromEnv, recordFail, retryAfter, type Attempt } from "../shared/ratelimit";
+import { maxFromEnv, netOf, recordFail, retryAfter, type Attempt } from "../shared/ratelimit";
 import { validateQuiz, type QuizQuestion } from "../shared/quiz";
 import type { Env } from "./index";
 
@@ -32,6 +32,7 @@ interface PlayerState {
   sid?: string;
   alias?: string;
   tokenHash: string;
+  net?: string; // băm của địa chỉ mạng lúc vào (hạt giống riêng từng phòng): chỉ để đếm số người vào từ một mạng
   score: number;
   streak: number;
   bestStreak: number;
@@ -107,6 +108,8 @@ type Attachment = { role: "anon" } | { role: "host" } | { role: "player"; player
 /** Watermark đang bật? Phòng cũ chưa có trường này thì theo shield như trước. */
 const wmOn = (s: { watermark?: boolean; shield?: boolean }): boolean => s.watermark ?? !!s.shield;
 const MAX_PLAYERS = 300;
+const MAX_PER_NET = MAX_PLAYERS / 2; // phòng KHÔNG có danh sách lớp: số người tối đa vào từ một mạng, để một máy giả danh hàng loạt không chiếm hết phòng
+const MAX_SOCKETS_PER_NET = 600; // kết nối cùng lúc từ một mạng (đủ cho 300 máy chung wifi nối lại khi kết nối cũ chưa kịp đóng)
 const ROOM_KEEP_MS = 24 * 3600 * 1000; // phòng đã kết thúc (có họ tên, MSSV) tự xóa sau ngần này; học sinh vẫn kịp xem lại bài
 const ROSTER_BIG_ROOM = 80; // từ ngần này người trở lên, bảng theo dõi của giảng viên được gộp cập nhật (mỗi tin gửi cả danh sách nên gửi theo từng lượt trả lời sẽ tăng theo bình phương)
 const ROSTER_MIN_GAP_MS = 500;
@@ -150,7 +153,7 @@ export class Room extends DurableObject<Env> {
 
   private roster: { id: string; name: string; students: RosterStudent[] } | null = null; // danh sách lớp (nếu giảng viên chọn): chỉ sinh viên trong danh sách mới vào được
   private rosterMap: Map<string, string> | null = null;
-  private hostFails: Attempt | null = null; // đếm lần nhập sai mã giảng viên qua WebSocket của phòng này
+  private hostFails: Attempt | null = null; // đếm lần nhập sai mã giảng viên qua WebSocket của phòng này (lưu lại, vì phòng "ngủ" là mất bộ nhớ)
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -162,6 +165,7 @@ export class Room extends DurableObject<Env> {
       this.s = (await ctx.storage.get<RoomState>("state")) ?? null;
       this.roster = (await ctx.storage.get<{ id: string; name: string; students: RosterStudent[] }>("roster")) ?? null; // lưu riêng, không làm phình "state"
       this.rosterMap = this.roster ? rosterToMap(this.roster.students) : null;
+      this.hostFails = (await ctx.storage.get<Attempt>("hostFails")) ?? null;
       // Đáp án câu hiện tại: gộp một dòng (mỗi lượt trả lời chỉ tốn 1 lượt ghi). Bản cũ lưu mỗi người một dòng `ans:<id>`: vẫn nạp được.
       const blob = await ctx.storage.get<Record<string, AnswerRec>>("ans");
       if (blob) for (const [id, r] of Object.entries(blob)) this.answers.set(id, r);
@@ -202,6 +206,7 @@ export class Room extends DurableObject<Env> {
       const shuffleQ = body.settings?.shuffleQuestions === true;
       // Cả lớp cùng làm: đảo một lần cho cả phòng (mọi người, kể cả giảng viên, cùng thấy một thứ tự). Tự làm: đảo riêng từng học sinh khi giao câu.
       if (shuffleQ && mode === "live") quiz = shuffled(quiz, `${seed}|quiz`);
+      this.hostFails = null;
       await this.ctx.storage.deleteAlarm(); // lịch tự xóa của buổi cũ dùng cùng PIN
       await this.ctx.storage.deleteAll();
       const ro = body.roster && Array.isArray(body.roster.students) && body.roster.students.length ? body.roster : null;
@@ -249,9 +254,11 @@ export class Room extends DurableObject<Env> {
 
     if (req.headers.get("upgrade") === "websocket") {
       if (!this.s) return new Response("room not found", { status: 404 });
+      const net = (await sha256Hex(`${this.s.seed}|${netOf(req.headers.get("cf-connecting-ip") ?? "local")}`)).slice(0, 16);
+      if (this.ctx.getWebSockets(net).length >= MAX_SOCKETS_PER_NET) return new Response("too many connections", { status: 429 });
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
-      this.ctx.acceptWebSocket(server);
+      this.ctx.acceptWebSocket(server, [net]);
       server.serializeAttachment({ role: "anon" } satisfies Attachment);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -313,11 +320,16 @@ export class Room extends DurableObject<Env> {
       // không bao giờ bị khóa ra khỏi phòng của mình dù học sinh (biết PIN) cố tình gửi mã sai.
       const now = Math.floor(Date.now() / 1000);
       const raw = typeof msg.key === "string" && !msg.key.startsWith("v1.");
-      if (raw && retryAfter(this.hostFails, now) > 0) return void ws.close(1008, "too_many_attempts");
+      if (raw) {
+        if (retryAfter(this.hostFails, now) > 0) return void ws.close(1008, "too_many_attempts");
+        this.hostFails = recordFail(this.hostFails, now, maxFromEnv(this.env.LOGIN_MAX_FAILS)); // tính trước khi so mã: gửi dồn cùng lúc không lách được
+        await this.ctx.storage.put("hostFails", this.hostFails);
+      }
       const who = await ownerOf(this.env, msg.key);
-      if (!who || who !== (s.meta?.ownerId ?? "teacher")) {
-        if (raw) this.hostFails = recordFail(this.hostFails, now, maxFromEnv(this.env.LOGIN_MAX_FAILS));
-        return void ws.close(1008, "unauthorized");
+      if (!who || who !== (s.meta?.ownerId ?? "teacher")) return void ws.close(1008, "unauthorized");
+      if (raw) {
+        this.hostFails = null;
+        await this.ctx.storage.delete("hostFails");
       }
       ws.serializeAttachment({ role: "host" } satisfies Attachment);
       safeSend(ws, 
@@ -377,6 +389,8 @@ export class Room extends DurableObject<Env> {
       const open = s.status === "lobby" || (s.mode === "self" && s.status === "running"); // tự làm: vào muộn được
       if (!open || s.locked) return void safeSend(ws, JSON.stringify({ type: "error", code: "closed" }));
       if (players.length >= MAX_PLAYERS) return void safeSend(ws, JSON.stringify({ type: "error", code: "full" }));
+      const net = this.ctx.getTags(ws)[0];
+      if (!this.rosterMap && players.filter((x) => x.net === net).length >= MAX_PER_NET) return void safeSend(ws, JSON.stringify({ type: "error", code: "net_full" }));
       const nick = displayName(name, alias);
       if (players.some((x) => nameKey(x.nick) === nameKey(nick))) {
         return void safeSend(ws, JSON.stringify({ type: "error", code: alias ? "nickname_taken" : "name_taken" }));
@@ -388,6 +402,7 @@ export class Room extends DurableObject<Env> {
         sid,
         alias,
         tokenHash: h,
+        net,
         score: 0,
         streak: 0,
         bestStreak: 0,

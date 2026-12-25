@@ -58,6 +58,7 @@ function newToken(): string {
 const ERRORS: Record<string, string> = {
   closed: "Phòng không nhận thêm người (đã bắt đầu, đang khóa hoặc đã kết thúc).",
   full: "Phòng đã đầy (tối đa 300 người).",
+  net_full: "Đã có quá nhiều người vào từ cùng một mạng wifi. Hãy thử dùng 4G, hoặc báo giảng viên.",
   nickname_taken: "Biệt danh này đã có người dùng, hãy chọn biệt danh khác.",
   name_taken: "Đã có bạn trùng họ tên trong phòng. Hãy điền thêm biệt danh để phân biệt.",
   bad_nickname: `Biệt danh tối đa ${ALIAS_MAX} ký tự.`,

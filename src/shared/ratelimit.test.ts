@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOGIN_LOCK_SEC, LOGIN_MAX_FAILS, LOGIN_WINDOW_SEC, maxFromEnv, recordFail, retryAfter, type Attempt } from "./ratelimit";
+import { LOGIN_LOCK_SEC, LOGIN_MAX_FAILS, LOGIN_WINDOW_SEC, maxFromEnv, netOf, PIN_MAX, PIN_WINDOW_MS, PinGuard, recordFail, retryAfter, type Attempt } from "./ratelimit";
 
 describe("ratelimit", () => {
   it("chưa sai lần nào thì không bị khóa", () => {
@@ -42,5 +42,39 @@ describe("ratelimit", () => {
     expect(maxFromEnv("abc")).toBe(LOGIN_MAX_FAILS);
     expect(maxFromEnv(undefined)).toBe(LOGIN_MAX_FAILS);
     expect(maxFromEnv("0")).toBe(LOGIN_MAX_FAILS);
+  });
+});
+
+describe("netOf", () => {
+  it("IPv4 giữ nguyên; IPv6 gộp theo 64 bit đầu, viết kiểu nào cũng như nhau", () => {
+    expect(netOf("203.0.113.9")).toBe("203.0.113.9");
+    expect(netOf("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2");
+    expect(netOf("2001:0DB8:0001:0002:ffff:1:2:3")).toBe("2001:db8:1:2");
+    expect(netOf("2001:db8::1")).toBe("2001:db8:0:0");
+    expect(netOf("::1")).toBe("0:0:0:0");
+  });
+});
+
+describe("PinGuard", () => {
+  const fill = (g: PinGuard) => { for (let i = 0; i < PIN_MAX; i++) expect(g.take("a", `x${i}`, 0)).toBe(true); };
+  it("quá số PIN khác nhau thì chặn mạng đó, mạng khác không sao, hết cửa sổ thì mở lại", () => {
+    const g = new PinGuard();
+    fill(g);
+    expect(g.take("a", "lạ", 1)).toBe(false);
+    expect(g.take("b", "lạ", 1)).toBe(true);
+    expect(g.take("a", "lạ", PIN_WINDOW_MS)).toBe(true);
+  });
+  it("tab cũ nối lại mãi một PIN hết hạn không bị tính nhiều lần", () => {
+    const g = new PinGuard();
+    for (let i = 0; i < 500; i++) { expect(g.take("a", "cũ", i)).toBe(true); g.seen("a", "cũ", false); }
+    expect(g.take("a", "mới", 501)).toBe(true);
+  });
+  it("PIN có phòng vẫn vào được dù mạng đang bị chặn; phòng mất rồi thì thôi", () => {
+    const g = new PinGuard();
+    g.seen("b", "thật", true);
+    fill(g);
+    expect(g.take("a", "thật", 1)).toBe(true);
+    g.seen("a", "thật", false);
+    expect(g.take("a", "thật", 1)).toBe(false);
   });
 });

@@ -18,9 +18,10 @@ const newToken = () => Buffer.from(Array.from({ length: 24 }, () => Math.floor(M
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pct = (arr, p) => [...arr].sort((a, b) => a - b)[Math.min(arr.length - 1, Math.floor((arr.length * p) / 100))];
 
+let nConn = 0; // mỗi 100 kết nối đổi một địa chỉ giả: phòng không có danh sách lớp chỉ nhận 150 người từ một mạng
 function open(pin) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${WS}/ws/${pin}`);
+    const ws = new WebSocket(`${WS}/ws/${pin}`, { headers: { "cf-connecting-ip": `198.51.100.${Math.floor(nConn++ / 100)}` } });
     ws.once("open", () => resolve(ws));
     ws.once("error", reject);
   });

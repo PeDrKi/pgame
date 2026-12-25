@@ -1,7 +1,8 @@
 import { summarizeStudents } from "../shared/summary";
 import { Room } from "./room";
 import { ownerOf, signSession, teacherOf } from "./teachers";
-import { guardClear, guardFail, guardKey, guardWait } from "./loginGuard";
+import { guardClear, guardKey, guardTake } from "./loginGuard";
+import { netOf, PinGuard } from "../shared/ratelimit";
 import { validateQuiz } from "../shared/quiz";
 import { cleanTags, fold, quizSearchText } from "../shared/text";
 import { aggregateDeck, sessionStat, type PlayerRow } from "../shared/stats";
@@ -49,6 +50,8 @@ export function retentionDays(env: { RETENTION_DAYS?: string }): number {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 0 && n <= 3650 ? n : 365;
 }
+
+const pinGuard = new PinGuard();
 
 let lastPurge = 0;
 /** Xóa báo cáo và danh sách lớp quá hạn lưu. Chạy tối đa 6 giờ một lần mỗi tiến trình, khi giảng viên dùng hệ thống (không cần lịch chạy riêng). */
@@ -115,9 +118,17 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
       });
       if (res.status === 409) continue; // PIN đang được dùng
       if (!res.ok) return new Response(res.body, { status: res.status });
+      pinGuard.seen("", pin, true);
       return json({ pin });
     }
     return json({ error: "no_pin_available" }, 503);
+  }
+
+  // Phòng còn không? (trang giảng viên dùng khi không nối được: 404 = phòng đã hết hạn, lỗi mạng = chỉ là mạng yếu). Cần đăng nhập để không thành chỗ dò PIN.
+  const st = path.match(/^\/api\/rooms\/(\d{6})\/status$/);
+  if (st && method === "GET") {
+    const res = await env.ROOM.get(env.ROOM.idFromName(st[1])).fetch("https://room/status");
+    return new Response(res.body, { status: res.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
 
   // ----- Kho bộ đề -----
@@ -520,13 +531,12 @@ export default {
     // Đăng nhập: nhập mã một lần, nhận phiên 30 ngày (trình duyệt không phải giữ mã gốc)
     if (url.pathname === "/api/login" && req.method === "POST") {
       const gk = await guardKey(req);
-      const wait = await guardWait(env, gk);
+      const wait = await guardTake(env, gk);
       if (wait > 0) return tooMany(wait);
       const body = (await req.json().catch(() => ({}))) as { key?: unknown };
       const who = await teacherOf(env, body.key);
       const token = who ? await signSession(env, who) : null;
       if (!who || !token) {
-        await guardFail(env, gk);
         await new Promise((r) => setTimeout(r, 700)); // làm chậm việc dò mã
         return json({ error: "unauthorized" }, 401);
       }
@@ -535,24 +545,18 @@ export default {
     }
 
     // ---------- API giảng viên (tạm: xác thực bằng HOST_SECRET; sau này là phiên đăng nhập Google) ----------
-    if (url.pathname.startsWith("/api/") && !/^\/api\/rooms\/\d{6}\/status$/.test(url.pathname)) {
+    if (url.pathname.startsWith("/api/")) {
       const auth = req.headers.get("authorization") ?? "";
       const cred = auth.startsWith("Bearer ") ? auth.slice(7) : "";
       // Phiên ("v1.…") có chữ ký nên không đoán được; chỉ mã gốc dùng làm Bearer (công cụ dòng lệnh) mới có thể bị dò, nên chỉ đếm trường hợp đó
       const guessable = cred !== "" && !cred.startsWith("v1.");
       const gk = guessable ? await guardKey(req) : "";
-      if (guessable) { const wait = await guardWait(env, gk); if (wait > 0) return tooMany(wait); }
+      if (guessable) { const wait = await guardTake(env, gk); if (wait > 0) return tooMany(wait); }
       const owner = cred ? await ownerOf(env, cred) : null;
-      if (!owner) { if (guessable) await guardFail(env, gk); return json({ error: "unauthorized" }, 401); }
+      if (!owner) return json({ error: "unauthorized" }, 401);
+      if (guessable) await guardClear(env, gk);
       const r = await teacherApi(req, url, env, owner);
       if (r) return r;
-    }
-
-    // Phòng còn không? (trang giảng viên dùng khi không nối được: 404 = phòng đã hết hạn, lỗi mạng = chỉ là mạng yếu)
-    const st = url.pathname.match(/^\/api\/rooms\/(\d{6})\/status$/);
-    if (st && req.method === "GET") {
-      const res = await env.ROOM.get(env.ROOM.idFromName(st[1])).fetch("https://room/status");
-      return new Response(res.body, { status: res.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
 
     // WebSocket: /ws/<pin>. Danh tính được xác thực bằng tin nhắn đầu tiên bên trong phòng.
@@ -561,8 +565,11 @@ export default {
       if (req.headers.get("upgrade") !== "websocket") {
         return new Response("expected websocket", { status: 426 });
       }
-      const stub = env.ROOM.get(env.ROOM.idFromName(m[1]));
-      return stub.fetch(req);
+      const net = netOf(req.headers.get("cf-connecting-ip") ?? "local");
+      if (!pinGuard.take(net, m[1], Date.now())) return new Response("too many attempts", { status: 429 });
+      const res = await env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(req);
+      pinGuard.seen(net, m[1], res.status !== 404);
+      return res;
     }
 
     return new Response("not found", { status: 404 });

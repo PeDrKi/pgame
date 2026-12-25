@@ -239,7 +239,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
         else if (!everOpened && ++failsRef.current >= 3) {
           // Chưa vào được lần nào: hỏi máy chủ xem phòng còn không. Chỉ khi máy chủ nói "không còn" mới quay về màn tạo phòng;
           // nếu chỉ là mạng yếu (không trả lời được) thì ở lại và tiếp tục thử, không làm mất phòng đang chạy.
-          fetch(`/api/rooms/${pin}/status`).then((r) => { if (r.status === 404) onLeave(); }).catch(() => {});
+          fetch(`/api/rooms/${pin}/status`, { headers: { authorization: `Bearer ${hostKey}` } }).then((r) => { if (r.status === 404) onLeave(); }).catch(() => {});
         }
       },
       onMsg: (m: Msg) => {

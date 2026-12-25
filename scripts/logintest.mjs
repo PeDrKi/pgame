@@ -64,5 +64,20 @@ check(!lockedWs.ready && lockedWs.reason === "too_many_attempts", "mã gốc đ�
 const sessWs = await ws(tokF);
 check(sessWs.ready, "chủ phòng dùng phiên v1 vẫn phải vào được dù học sinh gửi mã sai nhiều lần: " + JSON.stringify(sessWs));
 
+// phòng "ngủ" (không ai gửi gì khoảng 10 giây là mất bộ nhớ) không được làm mất khóa
+await sleep(20000);
+const afterSleep = await ws("doan-sau-khi-ngu");
+check(afterSleep.reason === "too_many_attempts", "sau khi phòng ngủ vẫn phải còn khóa: " + JSON.stringify(afterSleep));
+
+// gửi dồn nhiều mã sai cùng lúc cũng chỉ được thử đúng MAX lần, ở cả đăng nhập, Bearer và WebSocket
+const count = (cs, v) => cs.filter((c) => c === v).length;
+const burst = await Promise.all(Array.from({ length: 80 }, (_, i) => login("don-" + i, "203.0.113.16").then((r) => r.status)));
+check(count(burst, 401) === MAX && count(burst, 429) === 80 - MAX, `gửi dồn đăng nhập: ${count(burst, 401)} lần được thử, phải là ${MAX}`);
+const burstApi = await Promise.all(Array.from({ length: 80 }, (_, i) => api("don-" + i, "203.0.113.17").then((r) => r.status)));
+check(count(burstApi, 401) === MAX, `gửi dồn Bearer: ${count(burstApi, 401)} lần được thử, phải là ${MAX}`);
+// IPv6: đổi phần sau của địa chỉ không thoát được khóa
+const v6 = []; for (let i = 0; i < MAX + 1; i++) v6.push((await login("v6-" + i, `2001:db8:7:7::${i + 1}`)).status);
+check(v6.at(-1) === 429, "đổi địa chỉ trong cùng dải IPv6 vẫn phải bị khóa: " + v6);
+
 console.log(problems.length ? "Vấn đề: " + problems.join("; ") : "Tất cả kiểm tra đạt");
 process.exit(problems.length ? 1 : 0);

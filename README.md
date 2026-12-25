@@ -39,7 +39,7 @@ Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ ch�
 
 1. Giảng viên đăng nhập bằng mã riêng (`HOST_SECRET`, `HOST_SECRET_2`), chưa có đăng nhập Google. Muốn đổi mã thì chạy lại `wrangler secret put`.
 2. Phòng đã kết thúc tự xóa sau 24 giờ (báo cáo có bản lưu riêng trong D1). Phòng **chưa bấm kết thúc** thì chưa tự xóa.
-3. Chưa giới hạn nhập sai PIN theo IP, chưa có thời hạn chờ cho kết nối chưa xác thực.
+3. Dò PIN đã bị chặn theo từng mạng, nhưng mỗi lượt gọi vẫn tính vào hạn mức 100.000 yêu cầu Worker mỗi ngày của gói miễn phí: ai cố tình gọi dồn vẫn có thể làm hết hạn mức. Muốn chặn trước khi tới Worker thì cần tên miền riêng trên Cloudflare (quy tắc rate limiting của WAF không áp cho địa chỉ `workers.dev`).
 4. Chưa có: vào phòng giữa chừng ở chế độ cả lớp cùng làm (chế độ tự làm thì vào muộn được), tạm dừng, ảnh trong câu hỏi, âm thanh, công tắc sáng/tối (giao diện theo cài đặt của máy), lọc tên không phù hợp.
 5. Chưa kiểm thử trên Cloudflare thật, wifi trường/4G và nhiều loại điện thoại.
 
@@ -64,7 +64,7 @@ Học sinh chỉ thấy hạng của mình; báo cáo có cột "Thời gian" v�
 - Trình duyệt **không lưu mã gốc**, chỉ lưu phiên có chữ ký của máy chủ. Phiên không đoán, không sửa được (đổi chủ phiên hay kéo dài hạn đều bị từ chối).
 - **Đổi mã** (`wrangler secret put HOST_SECRET` hoặc `HOST_SECRET_2`) thì **mọi phiên cũ tự hết hiệu lực**, giảng viên phải nhập mã mới. Đây cũng là cách thu hồi phiên khi nghi bị lộ hoặc mất máy.
 - Mạng yếu lúc mở trang không làm bị đăng xuất: chỉ khi máy chủ trả lời rằng phiên không hợp lệ mới quay về màn hình đăng nhập.
-- Đăng nhập sai mã bị làm chậm khoảng 0,7 giây mỗi lần, và **khóa tạm theo địa chỉ IP**: sai 8 lần trong 15 phút thì thử tiếp bị từ chối ("Nhập sai quá nhiều lần nên tạm khóa…") trong 15 phút; nhập đúng thì xóa bộ đếm. Chỉ đếm lần nhập **sai mã gốc** (đăng nhập, hoặc dùng mã gốc để gọi API/vào phòng với tư cách giảng viên); phiên đã đăng nhập (có chữ ký) và học sinh không bao giờ bị chặn. Số lần tối đa đổi được bằng biến `LOGIN_MAX_FAILS` trong `wrangler.jsonc` (`"vars"`). Lưu ý: nhiều người cùng một mạng (ví dụ wifi trường dùng chung một IP) thì dùng chung bộ đếm, nên người nhập sai nhiều có thể làm cả mạng bị khóa **đăng nhập** (không ảnh hưởng người đã đăng nhập). Vẫn nên đặt mã dài và khó đoán. Kiểm thử: `scripts/logintest.mjs`.
+- Đăng nhập sai mã bị làm chậm khoảng 0,7 giây mỗi lần, và **khóa tạm theo địa chỉ IP**: sai 8 lần trong 15 phút thì thử tiếp bị từ chối ("Nhập sai quá nhiều lần nên tạm khóa…") trong 15 phút; nhập đúng thì xóa bộ đếm. Chỉ đếm lần nhập **sai mã gốc** (đăng nhập, hoặc dùng mã gốc để gọi API/vào phòng với tư cách giảng viên); phiên đã đăng nhập (có chữ ký) và học sinh không bao giờ bị chặn. Số lần tối đa đổi được bằng biến `LOGIN_MAX_FAILS` trong `wrangler.jsonc` (`"vars"`). Lưu ý: nhiều người cùng một mạng (ví dụ wifi trường dùng chung một IP) thì dùng chung bộ đếm, nên người nhập sai nhiều có thể làm cả mạng bị khóa **đăng nhập**, kể cả khi giảng viên nhập đúng mã (không ảnh hưởng người đã đăng nhập, nên hãy **đăng nhập sẵn trước giờ học**). Lần thử được tính trước khi so mã nên gửi dồn cùng lúc cũng chỉ được 8 lần; IPv6 đếm theo dải /64. Phòng chơi có bộ đếm riêng cho mã gốc, lưu lại nên không mất khi phòng tạm ngủ. Vẫn nên đặt mã dài và khó đoán. Kiểm thử: `scripts/logintest.mjs`.
 - Trình duyệt đã dùng bản cũ (có lưu mã): lần mở đầu tiên tự đổi sang phiên rồi xóa mã đã lưu.
 - Công cụ dòng lệnh (`scripts/*.mjs`) vẫn gọi API bằng mã gốc.
 
@@ -215,6 +215,11 @@ Các lựa chọn khi thiết kế, để không đụng phím của trình duy�
 ## Gói miễn phí của Cloudflare
 Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng Việt Nam): Worker 100.000 yêu cầu; Durable Object 100.000 dòng ghi, 5 triệu dòng đọc, 100.000 yêu cầu; D1 100.000 dòng ghi, 5 triệu dòng đọc. Tệp giao diện không bị tính. Vượt thì thao tác bị lỗi đến hết ngày.
 Ước lượng cho lớp 70 người, 20 câu: chế độ cả lớp khoảng 1.600–2.000 lượt ghi mỗi buổi, chế độ tự làm khoảng 3.000 (mỗi học sinh mỗi câu 2 lượt ghi: giao câu và trả lời). Tức hàng chục buổi mỗi ngày. Số thật xem trong dashboard Cloudflare (Durable Objects và D1 → Metrics). Mỗi `setAlarm` và mỗi lần xóa cũng tính là một lượt ghi; vì vậy mã tránh ghi lặp (xem CHANGELOG 2026-12-05).
+
+### Chống chiếm chỗ và dò PIN
+- **Chiếm chỗ**: phòng **không** có danh sách lớp chỉ nhận tối đa **150 người từ một mạng** (một địa chỉ IP), để một máy giả danh hàng loạt không chiếm hết phòng. Lớp trên 150 người dùng chung một wifi thì chọn **danh sách lớp** khi tạo phòng (không áp giới hạn này). Danh sách lớp cũng là cách chắc nhất: người giả không có trong danh sách sẽ bị từ chối. Kẻ phá ngồi cùng wifi với lớp vẫn có thể dùng hết phần của mạng đó: khi bị vậy, tạo phòng mới có danh sách lớp.
+- **Dò PIN**: mỗi mạng được thử tối đa 40 PIN khác nhau không có phòng trong 10 phút; quá thì bị từ chối (HTTP 429). PIN đang có phòng vẫn vào được bình thường. Đếm trong bộ nhớ của từng máy chủ Cloudflare nên là giới hạn gần đúng. Hỏi trạng thái phòng (`/api/rooms/<PIN>/status`) cần đăng nhập.
+- Kiểm thử: `scripts/captest.mjs`, `scripts/logintest.mjs`, `src/shared/ratelimit.test.ts`.
 
 ### Phòng đông (đến 300 người)
 Mỗi phòng nhận tối đa **300 người** (người thứ 301 thấy "Phòng đã đầy"). Để phòng đông chạy được:
