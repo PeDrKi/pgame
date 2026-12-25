@@ -85,8 +85,8 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .roster { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .roster li { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 99px; padding: 4px 4px 4px 14px; font-weight: 600; }
 .roster li.off { opacity: 0.55; }
-.roster .x { font: inherit; font-size: 20px; line-height: 1; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.roster .x:hover { background: var(--border); color: var(--error); }
+.x { font: inherit; font-size: 20px; line-height: 1; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.x:hover { background: var(--border); color: var(--error); }
 .correctcard { text-align: left; }
 .correctcard .ok { display: flex; align-items: center; gap: 10px; font-weight: 700; padding: 6px 0; }
 .correctcard .ok .shape { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-weight: 800; flex: none; }
@@ -430,7 +430,7 @@ button.tagchip { cursor: pointer; }
 .taginput .tagchip { font-size: 14px; padding: 4px 10px; }
 
 /* Phím tắt */
-.kbd { display: inline-block; min-width: 22px; padding: 1px 7px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--surface); font: 600 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center; color: inherit; }
+.kbd { display: inline-block; min-width: 22px; padding: 1px 7px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--surface); font: 600 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center; color: var(--text); }
 .hkpanel { text-align: left; max-width: 520px; width: min(92vw, 520px); max-height: 88vh; overflow: auto; display: grid; gap: 10px; }
 .hkpanel h2 { margin: 0; }
 .hkpanel h3 { margin: 8px 0 4px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -467,7 +467,7 @@ button, .btn, a, summary, label, select { touch-action: manipulation; }
 @media (pointer: coarse) {
   input, textarea, select { font-size: 16px; }
   .btn.sm { min-height: 44px; }
-  .roster .x { width: 44px; height: 44px; }
+  .x { width: 44px; height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; }
 }
 
@@ -693,3 +693,24 @@ body:has(.qcard.dragging) { cursor: grabbing; user-select: none; }
 .wmbtn:hover:not(:disabled) { border-color: var(--primary); }
 .wmbtn.on { border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
 .wmbtn:disabled { opacity: .6; cursor: default; }
+
+/* Bảng theo dõi: 5 người dẫn đầu. Cùng một khung HTML, đổi hướng bằng lớp across (thanh ngang) / upright (cột dọc) */
+.top5 { list-style: none; margin: 0; padding: 0; display: grid; }
+.top5 li { display: grid; min-width: 0; }
+.top5 .t5-rk { font-weight: 800; font-size: 18px; text-align: center; color: var(--muted); }
+.top5 .t5-nm { font-weight: 700; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.top5 .t5-tm { font-variant-numeric: tabular-nums; }
+.top5 .t5-plot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.top5 .t5-plot i { background: var(--primary); }
+.top5 .t5-plot strong { font-variant-numeric: tabular-nums; font-size: 18px; }
+.top5.across { gap: 12px; }
+.top5.across li { grid-template: "rk nm plot" auto "rk tm plot" auto / 34px minmax(90px, 200px) minmax(0, 1fr); column-gap: 10px; align-items: center; }
+.top5.across .t5-plot { border-left: 1px solid var(--border); padding-right: 72px; } /* chừa chỗ cho số điểm ở cuối thanh dài nhất */
+.top5.across .t5-plot i { flex: none; width: var(--v); height: 24px; border-radius: 0 4px 4px 0; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+.top5.upright { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-top: 8px; }
+.top5.upright li { grid-template: "plot" clamp(200px, 42vh, 420px) "rk" auto "nm" auto "tm" auto / minmax(0, 1fr); align-content: start; justify-items: center; text-align: center; row-gap: 2px; }
+.top5.upright .t5-nm { padding: 0 6px; }
+.top5.upright .t5-plot { width: 100%; padding-top: 34px; flex-direction: column-reverse; justify-content: flex-start; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.top5.upright .t5-plot i { flex: none; width: min(64px, 70%); height: var(--v); border-radius: 4px 4px 0 0; transition: height .6s cubic-bezier(.2, .8, .2, 1); }
+.top5 .t5-rk { grid-area: rk; } .top5 .t5-nm { grid-area: nm; } .top5 .t5-tm { grid-area: tm; } .top5 .t5-plot { grid-area: plot; }
+@media (max-width: 520px) { .top5.across li { grid-template-columns: 26px minmax(70px, 96px) minmax(0, 1fr); } .top5 .t5-nm { font-size: 14px; } .top5.upright .t5-nm { padding: 0 2px; } }

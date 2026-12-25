@@ -1,5 +1,5 @@
 import { fmtDuration } from "../shared/duration";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Rich } from "./Math";
 import { personLabel, Who } from "./ui";
 
@@ -47,6 +47,10 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
   const [showPerQ, setShowPerQ] = useState<boolean>(() => { try { return localStorage.getItem("pgame.dash.perq") !== "0"; } catch { return true; } });
   const togglePerQ = () => { const v = !showPerQ; setShowPerQ(v); try { localStorage.setItem("pgame.dash.perq", v ? "1" : "0"); } catch { /* bỏ qua */ } };
 
+  // Chỉ hiện 5 người dẫn đầu thay cho bảng cả lớp (chiếu màn hình thì không lộ MSSV, cảnh báo); cũng nhớ trong trình duyệt này
+  const [top5, setTop5] = useState<boolean>(() => { try { return localStorage.getItem("pgame.dash.top5") === "1"; } catch { return false; } });
+  const toggleTop5 = () => { const v = !top5; setTop5(v); try { localStorage.setItem("pgame.dash.top5", v ? "1" : "0"); } catch { /* bỏ qua */ } };
+
   const rows = useMemo(() => {
     const r = [...d.rows];
     if (sort === "progress") r.sort((a, b) => b.completed - a.completed || b.score - a.score);
@@ -87,17 +91,20 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
 
       <div className="card" style={{ overflowX: "auto" }}>
         <div className="row spread" style={{ marginBottom: 8 }}>
-          <h3>Học sinh ({d.count})</h3>
-          <label className="row muted" style={{ gap: 6 }}>
+          <h3>{top5 ? "5 người dẫn đầu" : `Học sinh (${d.count})`}</h3>
+          <div className="row" style={{ gap: 12 }}>
+          {!top5 ? <label className="row muted" style={{ gap: 6 }}>
             Sắp xếp
             <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
               <option value="score">theo điểm</option>
               <option value="progress">theo tiến độ</option>
               <option value="name">theo tên</option>
             </select>
-          </label>
+          </label> : null}
+          <button className="btn sm" aria-pressed={top5} onClick={toggleTop5}>{top5 ? "Hiện cả lớp" : "Chỉ hiện top 5"}</button>
+          </div>
         </div>
-        <div className="tablewrap"><table className="table dash-table">
+        {top5 ? <Top5 d={d} across={showPerQ} /> : <div className="tablewrap"><table className="table dash-table">
           <thead>
             <tr><th>Họ tên · MSSV</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th><th>Trạng thái</th><th title="Tín hiệu tham khảo: rời màn hình làm bài, trả lời đúng quá nhanh">Cảnh báo</th><th /></tr>
           </thead>
@@ -123,7 +130,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></div>}
       </div>
 
       <div className="card" style={{ display: "grid", gap: 8 }}>
@@ -148,5 +155,24 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
         </div>}
       </div>
     </>
+  );
+}
+
+/** Biểu đồ điểm của 5 người dẫn đầu: thanh ngang khi còn phần thống kê từng câu ở dưới (đỡ tốn chiều cao), cột dọc khi phần đó đang ẩn. Dùng tên hiển thị như học sinh thấy, không có MSSV. */
+function Top5({ d, across }: { d: Dash; across: boolean }) {
+  const rows = d.rows.filter((r) => r.completed > 0).slice(0, 5); // máy chủ đã xếp theo điểm rồi đến thời gian; người chưa xong câu nào thì chưa tính là dẫn đầu
+  if (!rows.length) return <p className="muted">Chưa có ai làm xong câu nào.</p>;
+  const max = Math.max(1, ...rows.map((r) => r.score));
+  return (
+    <ol className={`top5 ${across ? "across" : "upright"}`}>
+      {rows.map((r, i) => (
+        <li key={r.id} title={`${r.nick}: ${r.score} điểm, xong ${r.completed}/${d.total} câu, ${fmtDuration(r.timeMs)}`} style={{ "--v": `${(100 * r.score) / max}%` } as CSSProperties}>
+          <span className="t5-rk" aria-label={`Hạng ${i + 1}`}>{["🥇", "🥈", "🥉"][i] ?? i + 1}</span>
+          <span className="t5-nm">{r.nick}</span>
+          <span className="t5-tm muted small">{fmtDuration(r.timeMs)}</span>
+          <span className="t5-plot"><i aria-hidden="true" /><strong>{r.score}</strong></span>
+        </li>
+      ))}
+    </ol>
   );
 }

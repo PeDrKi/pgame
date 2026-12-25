@@ -81,6 +81,21 @@ check(await host.evaluate(() => localStorage.getItem("pgame.dash.perq") === "0")
 await click(host, "Hiện thống kê từng câu"); await sleep(400);
 check(!/Đang ẩn thống kê từng câu/.test(await text(host)) && /Theo từng câu/.test(await text(host)), "bấm Hiện phải hiện lại thống kê");
 
+// Chỉ hiện top 5: thanh ngang khi còn thống kê từng câu, cột dọc khi đang ẩn, nhớ sau khi tải lại
+const top = () => host.evaluate(() => { const r = (e) => { const x = e.getBoundingClientRect(); return { w: x.width, h: x.height }; }; return { cls: document.querySelector(".top5")?.className ?? "", names: [...document.querySelectorAll(".top5 .t5-nm")].map((x) => x.textContent), bars: [...document.querySelectorAll(".top5 .t5-plot i")].map(r), table: !!document.querySelector(".dash-table") }; });
+await click(host, "Chỉ hiện top 5"); await sleep(900);
+let tp = await top(); console.log("   top 5 (đang hiện từng câu):", JSON.stringify(tp));
+check(/across/.test(tp.cls) && !tp.table && tp.names.length === 2 && /An/.test(tp.names[0]) && tp.bars[0].w > tp.bars[0].h, "đang hiện từng câu thì top 5 phải là thanh ngang, thay cho bảng, An đứng đầu");
+await host.screenshot({ path: `${SP}/shots/34-top5-ngang.png`, fullPage: true });
+await click(host, "Ẩn thống kê từng câu"); await sleep(900);
+tp = await top(); console.log("   top 5 (đang ẩn từng câu):", JSON.stringify(tp));
+check(/upright/.test(tp.cls) && tp.bars[0].h > tp.bars[0].w && tp.bars[0].h > tp.bars[1].h, "đang ẩn từng câu thì top 5 phải là cột dọc, điểm cao hơn thì cột cao hơn");
+await host.screenshot({ path: `${SP}/shots/35-top5-doc.png`, fullPage: true });
+await host.reload(); await host.waitForSelector(".top5", { timeout: 8000 });
+check(/upright/.test((await top()).cls), "tải lại trang phải giữ lựa chọn top 5 và ẩn từng câu");
+await click(host, "Hiện cả lớp"); await click(host, "Hiện thống kê từng câu"); await sleep(400);
+tp = await top(); check(tp.table && !tp.cls, "bấm Hiện cả lớp phải có lại bảng đầy đủ");
+
 // Kết thúc
 let endMsg = ""; host.on("dialog", (d) => { endMsg = d.message(); d.accept(); });
 await click(host, "Kết thúc buổi"); await sleep(2500);

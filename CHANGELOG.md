@@ -2,6 +2,14 @@
 
 Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 
+## 2026-12-26
+
+### Thêm
+- Bảng theo dõi của giảng viên: nút "Chỉ hiện top 5" thay bảng cả lớp bằng biểu đồ 5 người dẫn đầu, cột dọc khi ẩn thống kê từng câu, thanh ngang khi hiện. Nhớ lựa chọn trong trình duyệt.
+
+### Sửa
+- Nền tối: nút × (loại học sinh) trong bảng theo dõi không còn là ô trắng; phím tắt "?" đọc được. Phím "Ctrl+Enter" trên nút màu cũng đọc được ở cả hai nền.
+
 ## 2026-12-25
 
 ### Thay đổi
