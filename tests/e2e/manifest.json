@@ -255,6 +255,11 @@
   "pass": "Không có vấn đề"
  },
  {
+  "name": "theme",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
   "name": "wmui",
   "kind": "browser",
   "pass": "Không có vấn đề"

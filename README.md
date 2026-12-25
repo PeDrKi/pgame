@@ -40,7 +40,7 @@ Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ ch�
 1. Giảng viên đăng nhập bằng mã riêng (`HOST_SECRET`, `HOST_SECRET_2`), chưa có đăng nhập Google. Muốn đổi mã thì chạy lại `wrangler secret put`.
 2. Phòng đã kết thúc tự xóa sau 24 giờ (báo cáo có bản lưu riêng trong D1). Phòng chưa bấm kết thúc mà **30 ngày không còn ai kết nối** thì tự kết thúc, lưu báo cáo như bình thường, rồi cũng tự xóa sau 24 giờ.
 3. Dò PIN đã bị chặn theo từng mạng, nhưng mỗi lượt gọi vẫn tính vào hạn mức 100.000 yêu cầu Worker mỗi ngày của gói miễn phí: ai cố tình gọi dồn vẫn có thể làm hết hạn mức. Muốn chặn trước khi tới Worker thì cần tên miền riêng trên Cloudflare (quy tắc rate limiting của WAF không áp cho địa chỉ `workers.dev`).
-4. Chưa có: vào phòng giữa chừng ở chế độ cả lớp cùng làm (chế độ tự làm thì vào muộn được), tạm dừng, ảnh trong câu hỏi, âm thanh, công tắc sáng/tối (giao diện theo cài đặt của máy), lọc tên không phù hợp.
+4. Chưa có: vào phòng giữa chừng ở chế độ cả lớp cùng làm (chế độ tự làm thì vào muộn được), tạm dừng, ảnh trong câu hỏi, âm thanh, lọc tên không phù hợp.
 5. Chưa kiểm thử trên Cloudflare thật, wifi trường/4G và nhiều loại điện thoại.
 
 ## Đã có cho giảng viên khi đang dạy
@@ -181,6 +181,7 @@ Thanh công cụ có 3 mục (trên điện thoại nằm ở đáy màn hình):
 
 Danh mục được lưu trong bảng `quizzes` (cột `category`, migration `0003_quiz_category.sql`). Khi đưa lên web, Wrangler sẽ hỏi áp migration: chọn Yes. Thẻ, thùng rác và chỉ mục tìm kiếm nằm ở migration `0005_library_tags_trash.sql` (cột `tags`, `deleted_at`, `search_text`); đề cũ được lập chỉ mục dần (8 đề mỗi lần) khi giảng viên mở Kho bộ đề.
 
+- **Nền sáng/tối**: mặc định theo cài đặt của máy; nút **Nền …** ở thanh đầu trang giảng viên (cả trong phòng, tiện khi chiếu lên máy chiếu) và ở màn hình vào phòng của học sinh để chọn sáng, tối hoặc theo máy. Lựa chọn nhớ trong trình duyệt đó. Mã ở `src/web/theme.tsx`; CSS chỉ dùng `:root[data-theme="dark"]`, không dùng `prefers-color-scheme`. Kiểm thử: `tests/e2e/specs/theme.mjs`.
 - **Màn hình chờ**: học sinh thấy hình A/B/C/D trôi nhẹ, lời chào, số người chơi, tên những người cùng chờ (cập nhật tức thì, chỉ ở sảnh) và mẹo xoay vòng; thẻ tên ở phòng chờ của giảng viên hiện ra có hiệu ứng. Chỉ dùng CSS, tắt khi bật "giảm chuyển động" của thiết bị.
 - **Vào phòng nhanh**: màn hình chờ có mã QR và nút "Sao chép liên kết" (`/p/<PIN>`); nút "Mã QR" trên thanh đầu trang mở bản cỡ lớn để chiếu cho cả lớp, dùng được cả khi đang chơi. Mã QR vẽ bằng `qrcode-generator` ngay trên máy giảng viên.
 

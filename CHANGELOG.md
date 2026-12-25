@@ -5,6 +5,8 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 ## 2026-12-25
 
 ### Thay đổi
+- Nút đổi nền sáng/tối/theo máy cho giảng viên (cả trong phòng) và học sinh (màn hình vào phòng), nhớ trong trình duyệt.
+- Sửa màu ở nền sáng: đồng hồ lúc sắp hết giờ và dải báo mạng yếu trước đây bị dùng nhầm màu của nền tối.
 - Phòng chờ báo cho học sinh: bằng điểm thì ai tốn ít thời gian hơn xếp trên (cả phòng điểm cố định và phòng có thưởng).
 - README sửa các chỗ không còn đúng: cách tính giờ khi kết thúc sớm, bù giờ khi rớt mạng, người bị loại, các mục "chưa có", tên tab, dung lượng trang.
 

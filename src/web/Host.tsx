@@ -9,6 +9,7 @@ import { blankEditor, type EditorState } from "./Editor";
 import { Icon, type IconName } from "./icons";
 import { Dashboard, type Dash, type DashRow } from "./Dashboard";
 import { endLiveText, endSelfText } from "./endWarning";
+import { ThemeButton } from "./theme";
 import { Leaderboard, Options, personLabel, Podium, stampQuestion, Timer, Who, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
 import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
@@ -155,6 +156,7 @@ export function Host() {
             ))}
           </nav>
           <button className="btn sm ghost hkbtn" onClick={() => setHelp(true)} aria-label="Bảng phím tắt" title="Phím tắt (Shift + /)"><kbd className="kbd">?</kbd></button>
+          <ThemeButton className="btn sm ghost" />
           <button className="btn sm ghost signout" onClick={() => confirm("Đăng xuất khỏi trình duyệt này?") && signOut()}><Icon name="logout" size={18} /><span>Đăng xuất</span></button>
         </div>
       </header>
@@ -351,6 +353,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             {stage !== "finished" ? (
               <button className={"chip big wmbtn" + (watermark ? " on" : "")} aria-pressed={watermark} disabled={!online} onClick={() => { setWatermark(!watermark); send("watermark", { on: !watermark }); }} title="Bật/tắt họ tên in mờ và lời nhắc ẩn cho AI trên màn hình học sinh">Watermark: {watermark ? "Bật" : "Tắt"}</button>
             ) : null}
+            <ThemeButton className="chip big qrchip" />
             <span className={online ? "chip big live" : "chip big off"}>{online ? "Đang kết nối" : "Mất kết nối"}</span>
           </div>
           {stage !== "finished" ? (
