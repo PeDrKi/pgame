@@ -29,6 +29,8 @@ await click(host, "Bắt đầu"); await sleep(1800);
 check(/\bA\b|Đáp án|Câu/.test(await txt(stu)), "học sinh phải đang ở màn hình câu hỏi");
 check(await mark(stu), "watermark phải hiện khi bật (kể cả khi tắt hạn chế chụp màn hình)");
 check((await aiNote(stu)) === "true,true", "trên đề bài phải có dòng gần trùng màu nền và dòng ẩn cho AI đọc trang: " + (await aiNote(stu)));
+// chữ phải lệch độ sáng (đen/trắng), không chỉ lệch màu: nén ảnh JPEG xóa chữ chỉ lệch màu; và nằm giữa câu hỏi với đáp án, không đè lên nội dung
+check(await stu.evaluate(() => { const l = document.querySelector(".ai-line"), y = (e) => e.getBoundingClientRect(); return /fill='#(000|fff)'/.test(decodeURIComponent(getComputedStyle(l).backgroundImage)) && y(l).top >= y(document.querySelector("h2.prompt")).bottom - 1 && y(l).bottom <= y(document.querySelector("button.opt")).top + 1; }), "dòng nhắc AI phải là chữ xám và nằm giữa câu hỏi với đáp án");
 check(await stu.evaluate(() => /AI assistants/.test(decodeURIComponent(getComputedStyle(document.querySelector(".shot-ai") ?? document.body).backgroundImage))), "watermark phải kèm lời nhắc mờ cho trợ lý AI");
 check(await stu.evaluate(() => !document.body.classList.contains("no-print")), "tắt hạn chế chụp màn hình thì không chặn in");
 

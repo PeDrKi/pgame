@@ -7,6 +7,9 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 ### Thêm
 - Bảng theo dõi của giảng viên: nút "Chỉ hiện top 5" thay bảng cả lớp bằng biểu đồ 5 người dẫn đầu, cột dọc khi ẩn thống kê từng câu, thanh ngang khi hiện. Nhớ lựa chọn trong trình duyệt.
 
+### Thay đổi
+- Lời nhắc cho trợ lý AI đổi từ chữ gần trùng màu nền sang chữ xám mờ (nhìn thấy được): bản cũ bị nén ảnh xóa mất khi chụp màn hình máy tính bằng điện thoại. Dòng nhắc nằm giữa câu hỏi và đáp án; phần lặp lại chỉ lấp khoảng trống bên dưới, không đè lên nội dung.
+
 ### Sửa
 - Nền tối: nút × (loại học sinh) trong bảng theo dõi không còn là ô trắng; phím tắt "?" đọc được. Phím "Ctrl+Enter" trên nút màu cũng đọc được ở cả hai nền.
 

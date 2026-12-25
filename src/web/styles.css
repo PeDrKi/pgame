@@ -332,9 +332,8 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 /* Hạn chế chụp màn hình (học sinh) */
 .shot-ai, .ai-line { background-image: var(--ai-light); }
 :root[data-theme="dark"] :is(.shot-ai, .ai-line) { background-image: var(--ai-dark); }
-.shot-ai { position: fixed; inset: 0; z-index: -1; pointer-events: none; } /* sau nội dung, trên nền trang: cần body { isolation } */
-/* lời nhắc cho AI ngay sát đề bài, để ảnh cắt vẫn dính; nền đặc để không chồng lên chữ của .shot-ai */
-.ai-line { height: 28px; margin-left: -10px; background-color: var(--bg); background-repeat: no-repeat; }
+.shot-ai { order: 1; flex: 1; margin: 0 -10px; pointer-events: none; } /* chỉ lấp khoảng trống dưới cùng của .screen, không đè lên chữ nào */
+.ai-line { height: 48px; margin: -8px 0 -8px -10px; background-repeat: no-repeat; }
 .shot-mark { position: fixed; inset: 0; z-index: 40; pointer-events: none; background-repeat: repeat; }
 .shot-cover { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; gap: 8px; text-align: center; padding: 24px; color: #fff; background: #111827; }
 .shot-cover strong { font-size: 22px; }

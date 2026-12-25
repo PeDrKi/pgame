@@ -59,10 +59,10 @@ await fillJoin(stu, "Bình"); await stu.evaluate(() => [...document.querySelecto
 ws.send(JSON.stringify({ type: "start" })); await stu.waitForSelector("button.opt");
 check(!(await stu.$(".themebtn")), "màn hình câu hỏi không được có nút đổi nền");
 const ink = () => stu.evaluate(() => [".shot-ai", ".ai-line"].map((s) => (decodeURIComponent(getComputedStyle(document.querySelector(s)).backgroundImage).match(/fill='(#\w+)'/) ?? [])[1]).join());
-check((await ink()) === "#ff0,#ff0", "nền sáng (chọn tay) thì lời nhắc ẩn phải là vàng nhạt: " + (await ink()));
+check((await ink()) === "#000,#000", "nền sáng (chọn tay) thì lời nhắc AI phải là chữ đen mờ: " + (await ink()));
 await stu.screenshot({ path: `${SP}/shots/83-theme-question.png` });
 await stu.evaluate(() => { localStorage.setItem("pgame.theme", "dark"); }); await stu.reload(); await stu.waitForSelector("button.opt");
-check((await ink()) === "#00f,#00f" && (await bg(stu)) === DARK, "nền tối thì lời nhắc ẩn phải là xanh đậm: " + (await ink()));
+check((await ink()) === "#fff,#fff" && (await bg(stu)) === DARK, "nền tối thì lời nhắc AI phải là chữ trắng mờ: " + (await ink()));
 
 // ── thanh đầu trang trên điện thoại không bị tràn
 const small = await page(360, 740, "light");
