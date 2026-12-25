@@ -35,12 +35,14 @@ if (f) {
   await f.stu.waitForFunction(() => /điểm cố định|điểm thưởng/.test(document.body.innerText), { timeout: 10000, polling: 250 }).catch(() => {});
   const t = await txt(f.stu);
   check(/tính điểm cố định/.test(t), "học sinh ở phòng điểm cố định phải thấy mẹo 'tính điểm cố định': " + t.slice(0, 200));
+  check(/Bằng điểm thì ai tốn ít thời gian hơn xếp trên/.test(t), "phòng chờ phải nói luật khi bằng điểm");
   check(!/cộng điểm thưởng/.test(t), "không được hứa điểm thưởng ở phòng điểm cố định");
 }
 const n = await room(false);
 if (n) {
   await n.stu.waitForFunction(() => /điểm cố định|điểm thưởng/.test(document.body.innerText), { timeout: 10000, polling: 250 }).catch(() => {});
   const t = await txt(n.stu);
+  check(/Bằng điểm thì ai tốn ít thời gian hơn xếp trên/.test(t), "phòng chờ phải nói luật khi bằng điểm");
   check(/cộng điểm thưởng/.test(t) && !/tính điểm cố định/.test(t), "phòng thường phải nói về điểm thưởng: " + t.slice(0, 200));
 }
 check(errs.length === 0, "lỗi trang: " + errs.join("; "));

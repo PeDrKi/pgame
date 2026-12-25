@@ -4,6 +4,10 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 
 ## 2026-12-25
 
+### Thay đổi
+- Phòng chờ báo cho học sinh: bằng điểm thì ai tốn ít thời gian hơn xếp trên (cả phòng điểm cố định và phòng có thưởng).
+- README sửa các chỗ không còn đúng: cách tính giờ khi kết thúc sớm, bù giờ khi rớt mạng, người bị loại, các mục "chưa có", tên tab, dung lượng trang.
+
 ### Bảo mật và dữ liệu cá nhân
 - Phòng đã kết thúc tự xóa sau 24 giờ; ẩn danh hoặc xóa báo cáo thì xóa luôn dữ liệu trong phòng (trước đây họ tên, MSSV vẫn còn ở đó).
 - Dọn dữ liệu quá hạn theo lịch hằng ngày (`scheduled`), không phụ thuộc việc giảng viên mở trang.

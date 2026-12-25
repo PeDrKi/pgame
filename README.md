@@ -1,6 +1,6 @@
 # Quiz lớp học (Cloudflare Workers + Durable Objects + React)
 
-Bản chạy thử: giảng viên tạo phòng từ CSV, học sinh vào bằng PIN trên điện thoại, chơi live, điểm theo tốc độ.
+Giảng viên soạn hoặc nhập đề, tạo phòng; học sinh vào bằng PIN trên điện thoại. Cả lớp cùng làm hoặc mỗi em tự làm; điểm có thưởng tốc độ và chuỗi đúng, hoặc cố định theo từng câu.
 
 ## Chạy trên máy (không cần tài khoản Cloudflare)
 
@@ -9,7 +9,7 @@ npm install
 npm run dev        # build giao diện + chạy Worker giả lập tại http://localhost:8787
 ```
 
-- Giảng viên: mở `http://localhost:8787/host`, nhập mã giảng viên `dev-secret` (trong `.dev.vars`), dán/mở CSV, bấm "Tạo phòng".
+- Giảng viên: mở `http://localhost:8787/host`, nhập mã giảng viên `dev-secret` (trong `.dev.vars`), soạn đề hoặc mở file Excel/CSV ở **Kho bộ đề**, rồi sang **Tạo phòng** chọn đề và bấm tạo.
 - Học sinh: mở `http://localhost:8787`, nhập PIN, rồi họ tên thật và mã sinh viên (biệt danh không bắt buộc) (hoặc mở thẳng `/p/<PIN>`).
 - Thử bằng điện thoại cùng wifi: dùng địa chỉ IP máy tính thay cho `localhost` (ví dụ `http://192.168.1.10:8787`).
 
@@ -29,10 +29,10 @@ Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ ch�
 ## Cấu trúc
 
 - `src/shared/scoring.ts` – công thức điểm, so đáp án, ân hạn 500 ms (có test).
-- `src/worker/index.ts` – `POST /api/rooms`, `GET /ws/<pin>`; còn lại là giao diện tĩnh.
+- `src/worker/index.ts` – đăng nhập, tạo phòng, kho đề, danh sách lớp, báo cáo (`/api/*`), `GET /ws/<pin>` và lịch dọn dữ liệu hằng ngày; còn lại là giao diện tĩnh.
 - `src/worker/room.ts` – một Durable Object = một phòng; máy trạng thái, token vào lại (lưu băm), chấm điểm ở server.
-- `src/web/` – React: `Host.tsx` (giảng viên), `Player.tsx` (học sinh), `lib.ts` (WebSocket + đọc CSV), `ui.tsx`, `styles.css`.
-- `migrations/0001_init.sql` – schema D1: kho đề, buổi chơi, người chơi (xem mục "Lưu dữ liệu").
+- `src/web/` – React: `Host.tsx` (giảng viên), `Player.tsx` (học sinh), `lib.ts` (WebSocket), `quizImport.ts` (đọc CSV/dán/JSON), `ui.tsx`, `styles.css`.
+- `migrations/` – schema D1: kho đề, buổi chơi, người chơi, danh sách lớp, đếm đăng nhập sai (xem mục "Lưu dữ liệu").
 - `scripts/loadtest.mjs` – thử tải + kiểm tra bảo mật cơ bản.
 
 ## Giới hạn của bản chạy thử (làm dần theo thứ tự)
@@ -40,12 +40,12 @@ Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ ch�
 1. Giảng viên đăng nhập bằng mã riêng (`HOST_SECRET`, `HOST_SECRET_2`), chưa có đăng nhập Google. Muốn đổi mã thì chạy lại `wrangler secret put`.
 2. Phòng đã kết thúc tự xóa sau 24 giờ (báo cáo có bản lưu riêng trong D1). Phòng **chưa bấm kết thúc** thì chưa tự xóa.
 3. Chưa giới hạn nhập sai PIN theo IP, chưa có thời hạn chờ cho kết nối chưa xác thực.
-4. Chưa có: cho vào phòng giữa chừng, xáo thứ tự câu/phương án, tạm dừng, ảnh trong câu hỏi, âm thanh, công tắc sáng/tối, lọc tên không phù hợp.
+4. Chưa có: vào phòng giữa chừng ở chế độ cả lớp cùng làm (chế độ tự làm thì vào muộn được), tạm dừng, ảnh trong câu hỏi, âm thanh, công tắc sáng/tối (giao diện theo cài đặt của máy), lọc tên không phù hợp.
 5. Chưa kiểm thử trên Cloudflare thật, wifi trường/4G và nhiều loại điện thoại.
 
 ## Đã có cho giảng viên khi đang dạy
 
-- Danh sách người chơi theo thời gian thực, có nút × để loại (người bị loại có thể bị chặn vào lại, tên của họ dùng lại được).
+- Danh sách người chơi theo thời gian thực, có nút × để loại (người bị loại không vào lại chỗ cũ được, nhưng nhập lại họ tên và MSSV thì vẫn vào như người mới nếu phòng còn nhận người; muốn chặn hẳn thì bấm khóa phòng).
 - "Đã trả lời x/N" khi đang hỏi; câu hỏi tự lộ đáp án khi mọi người còn kết nối đã trả lời, kể cả khi người chưa trả lời bị loại hoặc rớt mạng.
 - Tải lại trang giảng viên vẫn quay về đúng phòng đang chạy (PIN được nhớ trong trình duyệt).
 - Học sinh thấy đáp án đúng, điểm chi tiết và hạng của riêng mình sau mỗi câu; chỉ host thấy Top 5. Điện thoại học sinh giữ màn hình sáng khi đang chơi (nếu trình duyệt hỗ trợ).
@@ -53,7 +53,7 @@ Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ ch�
 ## Cách xếp hạng
 
 1. **Điểm cao hơn** xếp trên.
-2. **Bằng điểm: ai dùng ít thời gian hơn** xếp trên. Tổng thời gian = cộng thời gian trả lời của các câu đã trả lời (theo đồng hồ của máy chủ). Câu bỏ trống hoặc hết giờ tính đủ thời gian giới hạn của câu đó (câu không giới hạn thời gian thì không tính), để bỏ câu không thành lợi thế. Ở chế độ tự làm, câu đang làm dở lúc giảng viên bấm kết thúc chưa hết giờ nên chưa bị tính.
+2. **Bằng điểm: ai dùng ít thời gian hơn** xếp trên. Tổng thời gian = cộng thời gian trả lời của các câu đã trả lời (theo đồng hồ của máy chủ). Câu bỏ trống hoặc hết giờ tính đủ thời gian giới hạn của câu đó (câu không giới hạn thời gian thì không tính), để bỏ câu không thành lợi thế. Câu trả lời sai chỉ tính thời gian đã dùng. Giảng viên kết thúc sớm: ở chế độ tự làm, mọi câu chưa làm (kể cả câu đang làm dở) tính đủ thời gian giới hạn; ở chế độ cả lớp, chỉ câu đang hỏi được tính như vậy cho người chưa trả lời.
 3. Bằng cả điểm lẫn thời gian: theo tên A–Z (không xếp đồng hạng).
 
 Học sinh chỉ thấy hạng của mình; báo cáo có cột "Thời gian" và sắp xếp đúng theo thứ tự trên. Kiểm tra: `node scripts/ranktest.mjs`.
@@ -70,13 +70,13 @@ Học sinh chỉ thấy hạng của mình; báo cáo có cột "Thời gian" v�
 
 ## Hai cách chơi
 
-Chọn lúc tạo phòng (tab "Soạn đề & tạo phòng" → "Cách chơi"):
+Chọn lúc tạo phòng (tab "Tạo phòng" → "Cách chơi"):
 
 1. **Cả lớp cùng làm**: giảng viên điều khiển từng câu, sau mỗi câu hiện kết quả và Top 5 cho giảng viên; học sinh chỉ thấy hạng của mình.
 2. **Học sinh tự làm bài**: mỗi em làm theo tốc độ riêng, tự bấm "Câu tiếp"; giảng viên không phải điều khiển.
-   - Đồng hồ từng câu tính **riêng cho từng em**, bắt đầu từ lúc máy chủ giao câu (tải lại trang hay rớt mạng không được thêm giờ). Giảng viên không cần làm gì giữa các câu.
-   - Học sinh biết đúng/sai, đáp án đúng, giải thích và điểm ngay sau khi trả lời câu đó. Đáp án một câu chỉ gửi xuống sau khi em đó đã trả lời hoặc hết giờ.
-   - **Bảng theo dõi của giảng viên** (cập nhật mỗi giây): số em hoàn thành, số em đang làm, tỉ lệ đúng chung, điểm trung bình; từng em đang ở câu nào, đúng bao nhiêu, điểm, có mất kết nối không; mỗi câu bao nhiêu % đúng và câu cả lớp hay sai nhất. Sắp xếp theo điểm, tiến độ hoặc tên.
+   - Đồng hồ từng câu tính **riêng cho từng em**, bắt đầu từ lúc máy chủ giao câu (tải lại trang không được thêm giờ; rớt mạng từ 2 giây trở lên thì được bù, xem "Chạy trong môi trường mạng yếu"). Giảng viên không cần làm gì giữa các câu.
+   - Mặc định học sinh biết đúng/sai, đáp án đúng, giải thích và điểm ngay sau khi trả lời câu đó (đổi được, xem "Hiển thị đáp án đúng"). Đáp án một câu chỉ gửi xuống sau khi em đó đã trả lời hoặc hết giờ.
+   - **Bảng theo dõi của giảng viên** (cập nhật khoảng 2 giây một lần): số em hoàn thành, số em đang làm, tỉ lệ đúng chung, điểm trung bình; từng em đang ở câu nào, đúng bao nhiêu, điểm, có mất kết nối không; mỗi câu bao nhiêu % đúng và câu cả lớp hay sai nhất. Sắp xếp theo điểm, tiến độ hoặc tên.
    - Học sinh **vào muộn** được làm từ câu 1 nếu phòng chưa khóa. Rớt mạng thì vào lại làm tiếp đúng chỗ cũ.
    - Giảng viên bấm **"Kết thúc buổi"** để chốt (hộp xác nhận nêu tên những em chưa làm xong): em nào chưa xong bị chốt ở câu đang làm, ai cũng nhận hạng cuối của mình, và báo cáo được lưu vào D1 như bình thường.
    - Tiến độ mỗi em lưu thành một dòng riêng (`pl:<id>`) trong Durable Object, nên 70 em làm cùng lúc chỉ ghi các dòng nhỏ, không ghi lại cả đề.
@@ -92,10 +92,10 @@ Dữ liệu lưu lâu dài trong cơ sở dữ liệu D1 (SQLite của Cloudflar
 | `sessions` | Mỗi buổi chơi: tên đề, thời gian, số người, **bản sao đề lúc chơi** (sửa/xóa đề trong kho không làm hỏng báo cáo cũ) |
 | `players` | Mỗi người chơi một dòng: họ tên thật (`student_name`), MSSV (`student_id`), biệt danh (có thể rỗng), điểm, hạng, chuỗi đúng dài nhất, đáp án từng câu (JSON) |
 
-- Giảng viên dùng 3 tab: **Soạn đề & tạo phòng** (có nút "Lưu vào kho"), **Kho bộ đề** (dùng/sửa/xóa), **Báo cáo** (xếp hạng, tỉ lệ đúng từng câu, mỗi phương án được chọn bao nhiêu lần, câu khó nhất, tải bảng điểm CSV mở được bằng Excel).
+- Giảng viên dùng 3 tab: **Tạo phòng**, **Kho bộ đề** (soạn/dùng/sửa/xóa), **Báo cáo** (xếp hạng, tỉ lệ đúng từng câu, mỗi phương án được chọn bao nhiêu lần, câu khó nhất, tải bảng điểm CSV mở được bằng Excel).
 - Báo cáo được ghi **sau khi đã hiện kết quả cho cả lớp**, nên D1 chậm hay lỗi cũng không làm chậm buổi học. Nếu ghi lỗi, phòng tự thử lại thưa dần (khoảng 2 giờ). Kết thúc sớm giữa câu vẫn ghi đủ các câu đã chơi. Người bị loại khỏi phòng không có trong báo cáo.
 - Chạy trên máy: `npm run dev` tự tạo D1 cục bộ (trong `.wrangler/state`). Muốn xóa sạch dữ liệu thử: xóa thư mục `.wrangler/state`.
-- Đưa lên web: `npm run deploy` (Wrangler tự tạo database `quiz-db` ở lần đầu, rồi chạy `migrations/0001_init.sql`). Nếu không tự tạo được: `npx wrangler d1 create quiz-db`, dán `database_id` vào `wrangler.jsonc`, rồi `npm run deploy`.
+- Đưa lên web: `npm run deploy` (Wrangler tự tạo database `quiz-db` ở lần đầu, rồi chạy các file trong `migrations/`). Nếu không tự tạo được: `npx wrangler d1 create quiz-db`, dán `database_id` vào `wrangler.jsonc`, rồi `npm run deploy`.
 - Hai giảng viên được tách bằng cột `owner_id` (`teacher` = mã 1, `teacher2` = mã 2). Khi thêm đăng nhập Google (danh sách 2 email được phép) chỉ cần đổi `owner_id` thành id người dùng; các truy vấn đã lọc theo cột này.
 - Kiểm tra tách biệt dữ liệu: `node scripts/teachers-test.mjs` (khi `npm run dev` đang chạy).
 - API (header `Authorization: Bearer <HOST_SECRET>`): `GET/POST /api/quizzes`, `GET/PUT/DELETE /api/quizzes/:id`, `GET /api/sessions`, `GET/DELETE /api/sessions/:id`; `POST /api/rooms` nhận thêm `title`, `quizId`.
@@ -115,7 +115,7 @@ Dữ liệu lưu lâu dài trong cơ sở dữ liệu D1 (SQLite của Cloudflar
 - **Bù thời gian khi rớt mạng (chế độ tự làm, câu có giới hạn giờ)**: nối lại sau khi mất kết nối từ 2 giây trở lên thì hạn chót của câu đang làm được lùi đúng bằng thời gian đã mất, tối đa 15 giây mỗi câu và 90 giây mỗi lần làm bài; học sinh thấy dòng "được cộng thêm N giây". Lúc mất mạng do máy chủ ước lượng (lúc kết nối đóng, hoặc lúc nhận tín hiệu cuối cùng khi kết nối "treo"), không phải do máy học sinh tự khai. Câu đã trả lời hoặc đã hết giờ trước khi mất mạng không được bù. Chế độ cả lớp dùng đồng hồ chung nên không bù. Giảng viên thấy 📶 (số lần / số giây) ở bảng theo dõi, cột "Mất mạng" trong báo cáo và CSV.
 - **Mở được khi mạng chập chờn**: service worker lưu "vỏ" ứng dụng; mạng chậm hơn 3,5 giây hoặc đứt thì mở bản đã lưu (lần đầu vào vẫn cần mạng). Không đụng vào `/api` và `/ws`. Chỉ chạy khi đã `build` (bản chạy thật).
 - **Báo mạng yếu**: đo độ trễ ping; chậm quá thì hiện dải báo "mạng yếu, đáp án vẫn được giữ". Các yêu cầu đọc dữ liệu (kho đề, báo cáo...) tự thử lại.
-- **Nhẹ**: trang học sinh ~14 KB gzip (Preact), JS có hash cache 1 năm, phần đọc Excel chỉ tải khi giảng viên mở file.
+- **Nhẹ**: trang học sinh ~34 KB gzip (mã 24 KB, CSS 10 KB; Preact), JS có hash cache 1 năm, phần đọc Excel chỉ tải khi giảng viên mở file.
 
 Kiểm thử bù giờ: `node scripts/nettest.mjs` (cần `npm run dev`). Lưu ý: các con số trên đo trên máy giả lập (Chrome giả lập 3G chậm/offline), chưa đo trên Cloudflare thật.
 
@@ -131,7 +131,7 @@ Câu trả lời đúng được = **điểm cơ bản + thưởng thời gian +
 - Thưởng chuỗi: +10 cho mỗi câu đúng liên tiếp từ câu đúng thứ 2, tối đa +50. Sai hoặc bỏ trống thì chuỗi về 0.
 - Server tính theo đồng hồ của server, có ân hạn 500 ms cho độ trễ mạng. Hằng số nằm ở đầu `src/shared/scoring.ts`.
 
-**Điểm cố định theo từng câu:** khi tạo phòng, bước "Cách chơi" có ô **Điểm cố định theo từng câu**. Bật ô này thì mỗi câu đúng được đúng điểm cơ bản của câu (mặc định 100), **không** cộng thưởng thời gian hay thưởng chuỗi; tổng điểm và bảng xếp hạng chỉ phụ thuộc số câu đúng và điểm từng câu. Áp dụng cho cả hai chế độ. Học sinh thấy thông báo ở màn hình chờ và bảng điểm chỉ còn dòng "Điểm của câu"; báo cáo hiện nhãn "Điểm cố định theo câu". Lưu ý: khi **bằng điểm**, thứ hạng vẫn xét thời gian làm bài (ít hơn xếp trên), vì nếu không nhiều người sẽ đồng hạng; điểm số thì không bị ảnh hưởng. Mặc định tắt (giữ cách tính có thưởng). Kiểm thử: `scripts/flatscoretest.mjs`, `tests/e2e/specs/flatui.mjs`.
+**Điểm cố định theo từng câu:** khi tạo phòng, bước "Cách chơi" có ô **Điểm cố định theo từng câu**. Bật ô này thì mỗi câu đúng được đúng điểm cơ bản của câu (mặc định 100), **không** cộng thưởng thời gian hay thưởng chuỗi; tổng điểm và bảng xếp hạng chỉ phụ thuộc số câu đúng và điểm từng câu. Áp dụng cho cả hai chế độ. Học sinh thấy thông báo ở màn hình chờ (kèm luật khi bằng điểm) và bảng điểm chỉ còn dòng "Điểm của câu"; báo cáo hiện nhãn "Điểm cố định theo câu". Lưu ý: khi **bằng điểm**, thứ hạng vẫn xét thời gian làm bài (ít hơn xếp trên), vì nếu không nhiều người sẽ đồng hạng; điểm số thì không bị ảnh hưởng. Mặc định tắt (giữ cách tính có thưởng). Kiểm thử: `scripts/flatscoretest.mjs`, `tests/e2e/specs/flatui.mjs`.
 
 ## Nhập cả đề (không phải từng câu)
 
@@ -153,7 +153,7 @@ Khi tạo phòng ở chế độ "Học sinh tự làm bài", mục "Cài đặt
 
 ## Chống gian lận
 
-Khi tạo phòng, mục "Chống gian lận" có 3 lựa chọn (mặc định bật):
+Khi tạo phòng, mục "Chống gian lận" có 5 lựa chọn (mặc định bật):
 
 - **Đảo thứ tự câu hỏi**: chế độ tự làm, mỗi học sinh một thứ tự riêng; chế độ cả lớp, một thứ tự chung khác thứ tự trong đề.
 - **Đảo thứ tự đáp án**: mỗi học sinh một cách xếp A/B/C/D. Câu Đúng/Sai và câu có đáp án kiểu "Tất cả các ý trên" giữ nguyên thứ tự.
