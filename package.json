@@ -34,7 +34,7 @@
     "ws": "^8.18.0"
   },
   "dependencies": {
-    "katex": "^0.16.22",
+    "katex": "^0.19.1",
     "preact": "^11.2.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",

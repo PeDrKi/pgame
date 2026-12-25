@@ -111,6 +111,7 @@ const MAX_PLAYERS = 300;
 const MAX_PER_NET = MAX_PLAYERS / 2; // phòng KHÔNG có danh sách lớp: số người tối đa vào từ một mạng, để một máy giả danh hàng loạt không chiếm hết phòng
 const MAX_SOCKETS_PER_NET = 600; // kết nối cùng lúc từ một mạng (đủ cho 300 máy chung wifi nối lại khi kết nối cũ chưa kịp đóng)
 const ROOM_KEEP_MS = 24 * 3600 * 1000; // phòng đã kết thúc (có họ tên, MSSV) tự xóa sau ngần này; học sinh vẫn kịp xem lại bài
+const ROOM_IDLE_MS = 30 * 24 * 3600 * 1000; // phòng chưa kết thúc mà không còn ai kết nối ngần này thì coi là bỏ quên: tự kết thúc (có lưu báo cáo), rồi tự xóa như trên
 const ROSTER_BIG_ROOM = 80; // từ ngần này người trở lên, bảng theo dõi của giảng viên được gộp cập nhật (mỗi tin gửi cả danh sách nên gửi theo từng lượt trả lời sẽ tăng theo bình phương)
 const ROSTER_MIN_GAP_MS = 500;
 const LOBBY_NAMES_MAX = 60; // phòng chờ chỉ liệt kê tối đa ngần này tên cho học sinh (còn lại hiện qua tổng số), để phòng đông không phải gửi hàng trăm tên cho hàng trăm máy mỗi giây
@@ -151,6 +152,7 @@ export class Room extends DurableObject<Env> {
   private selfAns = new Map<string, (AnswerRec | null)[]>(); // chế độ tự làm: đáp án của từng người, theo số thứ tự câu TRONG ĐỀ (không phải thứ tự người đó làm)
   private ord = new Map<string, number[]>(); // chế độ tự làm + đảo câu: thứ tự câu của từng người (tính lại từ hạt giống nên không cần lưu)
 
+  private idle = false; // không còn ai kết nối, đang chờ tới hạn bỏ quên (có lưu; đang bật thì báo thức duy nhất của phòng là báo thức này)
   private roster: { id: string; name: string; students: RosterStudent[] } | null = null; // danh sách lớp (nếu giảng viên chọn): chỉ sinh viên trong danh sách mới vào được
   private rosterMap: Map<string, string> | null = null;
   private hostFails: Attempt | null = null; // đếm lần nhập sai mã giảng viên qua WebSocket của phòng này (lưu lại, vì phòng "ngủ" là mất bộ nhớ)
@@ -166,6 +168,7 @@ export class Room extends DurableObject<Env> {
       this.roster = (await ctx.storage.get<{ id: string; name: string; students: RosterStudent[] }>("roster")) ?? null; // lưu riêng, không làm phình "state"
       this.rosterMap = this.roster ? rosterToMap(this.roster.students) : null;
       this.hostFails = (await ctx.storage.get<Attempt>("hostFails")) ?? null;
+      this.idle = (await ctx.storage.get<boolean>("idle")) ?? false;
       // Đáp án câu hiện tại: gộp một dòng (mỗi lượt trả lời chỉ tốn 1 lượt ghi). Bản cũ lưu mỗi người một dòng `ans:<id>`: vẫn nạp được.
       const blob = await ctx.storage.get<Record<string, AnswerRec>>("ans");
       if (blob) for (const [id, r] of Object.entries(blob)) this.answers.set(id, r);
@@ -238,6 +241,8 @@ export class Room extends DurableObject<Env> {
         players: {},
       };
       await this.save();
+      this.idle = false;
+      await this.armIdle(); // tạo xong mà không ai vào cũng được dọn
       return new Response("ok");
     }
 
@@ -256,6 +261,11 @@ export class Room extends DurableObject<Env> {
       if (!this.s) return new Response("room not found", { status: 404 });
       const net = (await sha256Hex(`${this.s.seed}|${netOf(req.headers.get("cf-connecting-ip") ?? "local")}`)).slice(0, 16);
       if (this.ctx.getWebSockets(net).length >= MAX_SOCKETS_PER_NET) return new Response("too many connections", { status: 429 });
+      if (this.idle && this.s.status !== "finished") { // phòng đã kết thúc thì báo thức là lịch xóa 24 giờ: không được hủy
+        this.idle = false;
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.delete("idle");
+      }
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server, [net]);
@@ -308,6 +318,19 @@ export class Room extends DurableObject<Env> {
     } catch { /* không ghi được thì thôi, chỉ mất phần bù thời gian */ }
     this.rosterChanged();
     await this.maybeRevealEarly();
+    await this.armIdle();
+  }
+
+  /**
+   * Không còn ai kết nối thì hẹn giờ dọn phòng bỏ quên. Mỗi phòng chỉ có một báo thức: nếu đang chờ việc khác (hết giờ câu, gộp cập nhật)
+   * thì để yên, việc đó chạy xong sẽ gọi lại hàm này.
+   */
+  private async armIdle(): Promise<void> {
+    if (!this.s || this.s.status === "finished" || this.idle || this.ctx.getWebSockets().some((w) => w.readyState === 1)) return;
+    if ((await this.ctx.storage.getAlarm()) !== null) return;
+    this.idle = true;
+    await this.ctx.storage.put("idle", true);
+    await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
   }
 
   // ---------- Chưa xác thực ----------
@@ -846,13 +869,15 @@ export class Room extends DurableObject<Env> {
     if (s.status === "finished") {
       return s.reportSaved ? this.wipe() : this.saveReport();
     }
-    if (s.status === "question") return this.reveal();
-    if (s.status === "running") return this.sendDash(); // tự làm: báo thức chỉ để gộp cập nhật bảng theo dõi (mỗi giây một lần)
-    if (s.status === "lobby" && this.lobbyDirty) {
+    if (this.idle) return this.finish(); // bỏ quên
+    if (s.status === "question") await this.reveal();
+    else if (s.status === "running") this.sendDash(); // tự làm: báo thức chỉ để gộp cập nhật bảng theo dõi (mỗi giây một lần)
+    else if (s.status === "lobby" && this.lobbyDirty) {
       this.lobbyDirty = false;
       this.broadcast({ type: "lobby", count: this.activePlayers().length, names: this.lobbyNames() });
       this.sendRoster();
     }
+    await this.armIdle();
   }
 
   // ---------- Hỗ trợ ----------

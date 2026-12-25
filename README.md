@@ -38,7 +38,7 @@ Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ ch�
 ## Giới hạn của bản chạy thử (làm dần theo thứ tự)
 
 1. Giảng viên đăng nhập bằng mã riêng (`HOST_SECRET`, `HOST_SECRET_2`), chưa có đăng nhập Google. Muốn đổi mã thì chạy lại `wrangler secret put`.
-2. Phòng đã kết thúc tự xóa sau 24 giờ (báo cáo có bản lưu riêng trong D1). Phòng **chưa bấm kết thúc** thì chưa tự xóa.
+2. Phòng đã kết thúc tự xóa sau 24 giờ (báo cáo có bản lưu riêng trong D1). Phòng chưa bấm kết thúc mà **30 ngày không còn ai kết nối** thì tự kết thúc, lưu báo cáo như bình thường, rồi cũng tự xóa sau 24 giờ.
 3. Dò PIN đã bị chặn theo từng mạng, nhưng mỗi lượt gọi vẫn tính vào hạn mức 100.000 yêu cầu Worker mỗi ngày của gói miễn phí: ai cố tình gọi dồn vẫn có thể làm hết hạn mức. Muốn chặn trước khi tới Worker thì cần tên miền riêng trên Cloudflare (quy tắc rate limiting của WAF không áp cho địa chỉ `workers.dev`).
 4. Chưa có: vào phòng giữa chừng ở chế độ cả lớp cùng làm (chế độ tự làm thì vào muộn được), tạm dừng, ảnh trong câu hỏi, âm thanh, công tắc sáng/tối (giao diện theo cài đặt của máy), lọc tên không phù hợp.
 5. Chưa kiểm thử trên Cloudflare thật, wifi trường/4G và nhiều loại điện thoại.
@@ -263,7 +263,7 @@ Họ tên và MSSV chỉ giảng viên thấy. Hệ thống xử lý như sau:
 - **Tự xóa quá hạn**: báo cáo (cùng họ tên, MSSV, điểm) và danh sách lớp cũ hơn `RETENTION_DAYS` ngày bị xóa tự động (mặc định **365**; `"0"` = giữ đến khi giảng viên tự xóa). Danh sách lớp tính hạn từ lần chỉnh sửa hoặc lần dùng gần nhất. Việc dọn chạy nền tối đa 6 giờ một lần khi giảng viên dùng hệ thống, và mỗi ngày một lần nếu `wrangler.jsonc` có `"triggers": { "crons": ["0 18 * * *"] }` (1 giờ sáng Việt Nam); thiếu dòng này thì dữ liệu quá hạn nằm yên cho đến lần giảng viên dùng kế tiếp. Đặt trong `wrangler.jsonc`: `"vars": { "RETENTION_DAYS": "180" }`.
 - **Ẩn danh một buổi**: nút "Ẩn danh" trong báo cáo (xác nhận hai bước) xóa vĩnh viễn họ tên, MSSV, biệt danh và danh sách lớp lưu kèm, thay bằng "Ẩn danh 1, 2, …"; điểm và thống kê giữ nguyên để còn dùng làm số liệu. Không hoàn lại được, nên tải Excel trước nếu còn cần. Buổi đã ẩn danh không được tính vào bảng "Theo sinh viên".
 - Xóa báo cáo (nút thùng rác) vẫn xóa hẳn cả họ tên lẫn điểm.
-- **Phòng chơi** cũng giữ họ tên, MSSV để học sinh vào xem lại bài: tự xóa **24 giờ** sau khi kết thúc (chỉ khi báo cáo đã lưu xong), và xóa ngay khi ẩn danh hoặc xóa báo cáo của buổi đó.
+- **Phòng chơi** cũng giữ họ tên, MSSV để học sinh vào xem lại bài: tự xóa **24 giờ** sau khi kết thúc (chỉ khi báo cáo đã lưu xong), và xóa ngay khi ẩn danh hoặc xóa báo cáo của buổi đó. Phòng bỏ quên (chưa kết thúc, 30 ngày không còn ai kết nối) tự kết thúc rồi xóa theo cách này; ai vào lại thì 30 ngày được tính lại từ đầu. Đổi hai mốc này ở đầu `src/worker/room.ts` (`ROOM_KEEP_MS`, `ROOM_IDLE_MS`). Kiểm thử: `src/worker/room.idle.test.ts`.
 - Cần migration `0010_anonymized.sql`. Kiểm thử: `scripts/retentiontest.mjs`, `tests/e2e/specs/privacy.mjs`. Biến `PURGE_INTERVAL_MIN` chỉ để bộ kiểm thử (đặt 0 để dọn ở mọi yêu cầu); không cần đặt khi chạy thật.
 - Đây là mô tả kỹ thuật, không phải tư vấn pháp lý: nếu trường có quy định riêng về lưu dữ liệu sinh viên, hãy chỉnh `RETENTION_DAYS` theo quy định đó.
 

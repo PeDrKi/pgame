@@ -9,6 +9,8 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 - README sửa các chỗ không còn đúng: cách tính giờ khi kết thúc sớm, bù giờ khi rớt mạng, người bị loại, các mục "chưa có", tên tab, dung lượng trang.
 
 ### Bảo mật và dữ liệu cá nhân
+- Phòng bỏ quên (chưa kết thúc, 30 ngày không còn ai kết nối) tự kết thúc, lưu báo cáo, rồi tự xóa sau 24 giờ. Phòng tạo trước bản này chỉ được tính từ lần có người vào rồi thoát kế tiếp.
+- Nâng KaTeX 0.16.22 lên 0.19.1 (hết cảnh báo GHSA-238p-pmpm-9mq7).
 - Chống chiếm chỗ: phòng không có danh sách lớp chỉ nhận tối đa 150 người từ một mạng; tối đa 600 kết nối cùng lúc từ một mạng.
 - Chống dò PIN: mỗi mạng thử tối đa 40 PIN lạ trong 10 phút (`PinGuard`); `/api/rooms/<PIN>/status` cần đăng nhập.
 - Khóa đăng nhập: tính lần thử trước khi so mã trong một câu lệnh (gửi dồn cùng lúc không lách được), khóa trong phòng được lưu lại nên không mất khi phòng ngủ, IPv6 đếm theo dải /64.
