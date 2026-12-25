@@ -33,10 +33,10 @@ export function isShotKey(e: KeyboardEvent): boolean {
 }
 
 /**
- * Khi đang xem câu hỏi: `mark` in tên mờ lên màn hình (watermark, giảng viên bật/tắt riêng); `active` (hạn chế chụp màn hình) che nội dung khi cửa sổ mất focus
+ * Khi đang xem câu hỏi: `mark` in tên mờ lên màn hình (watermark) và `ai` hiện lời nhắc trợ lý AI, giảng viên bật/tắt riêng từng cái; `active` (hạn chế chụp màn hình) che nội dung khi cửa sổ mất focus
  * hoặc vừa bấm phím chụp, và báo cho máy chủ để giảng viên biết. Trình duyệt không thể chặn hẳn việc chụp ảnh.
  */
-export function ShotShield({ nick, pin, active, mark, onShot }: { nick: string; pin: string; active: boolean; mark: boolean; onShot: () => void }) {
+export function ShotShield({ nick, pin, active, mark, ai, onShot }: { nick: string; pin: string; active: boolean; mark: boolean; ai: boolean; onShot: () => void }) {
   const [blurred, setBlurred] = useState(false);
   const [flash, setFlash] = useState(false);
   const lastShot = useRef(0);
@@ -77,11 +77,11 @@ export function ShotShield({ nick, pin, active, mark, onShot }: { nick: string; 
     };
   }, [active]);
 
-  if (!active && !mark) return null;
+  if (!active && !mark && !ai) return null;
   const cover = blurred || flash;
   return (
     <>
-      {mark ? <div className="shot-ai" aria-hidden="true" style={aiNotice()} /> : null}
+      {ai ? <div className="shot-ai" aria-hidden="true" style={aiNotice()} /> : null}
       {mark ? <div className="shot-mark" aria-hidden="true" style={{ backgroundImage: watermark(`${nick} · ${pin}`) }} /> : null}
       {active && cover ? (
         <div className="shot-cover" role="alert" data-testid="shot-cover">

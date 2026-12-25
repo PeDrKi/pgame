@@ -96,6 +96,7 @@ interface RoomState {
   shuffleO?: boolean; // đảo thứ tự đáp án riêng cho từng học sinh
   track?: boolean; // ghi lại việc rời màn hình làm bài
   watermark?: boolean; // in tên + mã phòng mờ lên màn hình câu hỏi của học sinh; giảng viên bật/tắt được cả khi đang chơi (chưa đặt: theo shield như bản cũ)
+  aiNote?: boolean; // lời nhắc trợ lý AI đừng giải, trên màn hình câu hỏi; bật/tắt được khi đang chơi (chưa đặt: theo watermark như bản cũ)
   shield?: boolean; // hạn chế chụp màn hình: watermark tên, ẩn nội dung khi mất focus, bắt phím chụp ảnh
   reveal?: "now" | "end" | "never"; // chế độ tự làm: khi nào học sinh thấy đáp án đúng và điểm (ngay sau khi chọn / sau khi làm xong / không bao giờ)
   autoNext?: number; // chế độ tự làm: tự chuyển câu sau N giây kể từ khi có kết quả (0 = tắt, 1–10)
@@ -107,6 +108,7 @@ type Attachment = { role: "anon" } | { role: "host" } | { role: "player"; player
 
 /** Watermark đang bật? Phòng cũ chưa có trường này thì theo shield như trước. */
 const wmOn = (s: { watermark?: boolean; shield?: boolean }): boolean => s.watermark ?? !!s.shield;
+const aiOn = (s: { aiNote?: boolean; watermark?: boolean; shield?: boolean }): boolean => s.aiNote ?? wmOn(s);
 const MAX_PLAYERS = 300;
 const MAX_PER_NET = MAX_PLAYERS / 2; // phòng KHÔNG có danh sách lớp: số người tối đa vào từ một mạng, để một máy giả danh hàng loạt không chiếm hết phòng
 const MAX_SOCKETS_PER_NET = 600; // kết nối cùng lúc từ một mạng (đủ cho 300 máy chung wifi nối lại khi kết nối cũ chưa kịp đóng)
@@ -201,7 +203,7 @@ export class Room extends DurableObject<Env> {
 
     if (url.pathname === "/init" && req.method === "POST") {
       if (this.s && this.s.status !== "finished") return new Response("pin in use", { status: 409 });
-      const body = (await req.json()) as { roster?: { id: string; name: string; students: RosterStudent[] } | null; quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number; shield?: boolean; watermark?: boolean; reveal?: string }; meta?: RoomMeta };
+      const body = (await req.json()) as { roster?: { id: string; name: string; students: RosterStudent[] } | null; quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number; shield?: boolean; watermark?: boolean; aiNote?: boolean; reveal?: string }; meta?: RoomMeta };
       let quiz = validateQuiz(body.quiz);
       if (!quiz) return new Response("invalid quiz", { status: 400 });
       const mode = body.settings?.mode === "self" ? "self" : "live";
@@ -227,6 +229,7 @@ export class Room extends DurableObject<Env> {
         track: body.settings?.trackAway === true,
         shield: body.settings?.shield === true,
         watermark: typeof body.settings?.watermark === "boolean" ? body.settings.watermark : body.settings?.shield === true,
+        aiNote: typeof body.settings?.aiNote === "boolean" ? body.settings.aiNote : undefined,
         autoNext: mode === "self" ? Math.min(10, Math.max(0, Math.round(Number(body.settings?.autoNext) || 0))) : 0,
         reveal: mode === "self" && (body.settings?.reveal === "end" || body.settings?.reveal === "never") ? body.settings.reveal : "now",
         seed,
@@ -435,7 +438,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id, at: Date.now() } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, name, sid, track: !!s.track, shield: !!s.shield, watermark: wmOn(s), autoNext: s.autoNext ?? 0, showAns: s.reveal ?? "now", flat: !s.timeBonus && !s.streakBonus, count: players.length + 1, names: this.lobbyNames() }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, name, sid, track: !!s.track, shield: !!s.shield, watermark: wmOn(s), aiNote: aiOn(s), autoNext: s.autoNext ?? 0, showAns: s.reveal ?? "now", flat: !s.timeBonus && !s.streakBonus, count: players.length + 1, names: this.lobbyNames() }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -546,9 +549,15 @@ export class Room extends DurableObject<Env> {
         if (s.status !== "finished") await this.finish();
         break;
       case "watermark":
+        s.aiNote = aiOn(s); // phòng chưa đặt riêng thì chốt lại trước, để tắt watermark không kéo theo lời nhắc AI
         s.watermark = !!msg.on;
         await this.save();
         this.broadcast({ type: "watermark", on: s.watermark }); // học sinh và mọi cửa sổ giảng viên đang mở đều cập nhật ngay
+        break;
+      case "aiNote":
+        s.aiNote = !!msg.on;
+        await this.save();
+        this.broadcast({ type: "aiNote", on: s.aiNote });
         break;
       case "lock":
         s.locked = !!msg.locked;
@@ -821,7 +830,7 @@ export class Room extends DurableObject<Env> {
           .prepare(
             "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at, roster_name, roster_snapshot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
-          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ watermark: wmOn(s), timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, reveal: s.reveal ?? "now" }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now, this.roster?.name ?? "", this.roster ? JSON.stringify(this.roster.students) : ""),
+          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ watermark: wmOn(s), aiNote: aiOn(s), timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, reveal: s.reveal ?? "now" }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now, this.roster?.name ?? "", this.roster ? JSON.stringify(this.roster.students) : ""),
       ];
       // Nhiều người chơi trong một lệnh
       const rows = ranked.map((p, i) => {
@@ -1021,6 +1030,7 @@ export class Room extends DurableObject<Env> {
       track: !!s.track,
       shield: !!s.shield,
       watermark: wmOn(s),
+      aiNote: aiOn(s),
       autoNext: s.autoNext ?? 0,
       flat: !s.timeBonus && !s.streakBonus, // điểm cố định: mỗi câu đúng chỉ được điểm cơ bản của câu
       showAns: s.reveal ?? "now", // (không đặt tên "reveal": trùng với dữ liệu hiện đáp án trong tin hostReady/rejoined)

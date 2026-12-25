@@ -5,6 +5,7 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 ## 2026-12-26
 
 ### Thêm
+- Tách lời nhắc trợ lý AI khỏi watermark: ô chọn riêng khi tạo phòng và nút "Nhắc AI: Bật/Tắt" khi đang chơi (trường `aiNote`, lệnh WebSocket `aiNote`).
 - Bảng theo dõi của giảng viên: nút "Chỉ hiện top 5" thay bảng cả lớp bằng biểu đồ 5 người dẫn đầu, cột dọc khi ẩn thống kê từng câu, thanh ngang khi hiện. Nhớ lựa chọn trong trình duyệt.
 
 ### Thay đổi

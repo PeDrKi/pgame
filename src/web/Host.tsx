@@ -228,6 +228,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const [track, setTrack] = useState(false);
   const [shield, setShield] = useState(false);
   const [watermark, setWatermark] = useState(false);
+  const [aiNote, setAiNote] = useState(false);
   const [showAns, setShowAns] = useState<"now" | "end" | "never">("now");
   const [dash, setDash] = useState<Dash | null>(null);
   const [prompts, setPrompts] = useState<string[]>([]);
@@ -256,6 +257,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             setTrack(!!m.track);
             setShield(!!m.shield);
             setWatermark(!!m.watermark);
+            setAiNote(!!m.aiNote);
             setShowAns(m.showAns === "end" || m.showAns === "never" ? m.showAns : "now");
             if (Array.isArray(m.prompts)) setPrompts(m.prompts);
             if (m.status === "lobby") setStage("lobby");
@@ -270,6 +272,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             break;
           case "lobby": setCount(m.count); break;
           case "watermark": setWatermark(!!m.on); break;
+          case "aiNote": setAiNote(!!m.on); break;
           case "dash":
             setDash(m as unknown as Dash);
             setCount(m.count);
@@ -350,9 +353,10 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <button className="chip big qrchip" onClick={() => setShowQr(true)} aria-label="Mã QR và liên kết vào phòng">Mã QR</button>
             <span className="chip big"><Icon name="users" size={16} /> {count}</span>
             <button className="chip big hkbtn" onClick={() => setHelp(true)} aria-label="Bảng phím tắt" title="Phím tắt (Shift + /)"><kbd className="kbd">?</kbd></button>
-            {stage !== "finished" ? (
-              <button className={"chip big wmbtn" + (watermark ? " on" : "")} aria-pressed={watermark} disabled={!online} onClick={() => { setWatermark(!watermark); send("watermark", { on: !watermark }); }} title="Bật/tắt họ tên in mờ và lời nhắc ẩn cho AI trên màn hình học sinh">Watermark: {watermark ? "Bật" : "Tắt"}</button>
-            ) : null}
+            {stage !== "finished" ? (<>
+              <button className={"chip big wmbtn" + (watermark ? " on" : "")} aria-pressed={watermark} disabled={!online} onClick={() => { setWatermark(!watermark); send("watermark", { on: !watermark }); }} title="Bật/tắt họ tên và mã phòng in mờ trên màn hình học sinh">Watermark: {watermark ? "Bật" : "Tắt"}</button>
+              <button className={"chip big wmbtn" + (aiNote ? " on" : "")} aria-pressed={aiNote} disabled={!online} onClick={() => { setAiNote(!aiNote); send("aiNote", { on: !aiNote }); }} title="Bật/tắt dòng chữ mờ nhắc trợ lý AI không giải câu hỏi trên màn hình học sinh">Nhắc AI: {aiNote ? "Bật" : "Tắt"}</button>
+            </>) : null}
             <ThemeButton className="chip big qrchip" />
             <span className={online ? "chip big live" : "chip big off"}>{online ? "Đang kết nối" : "Mất kết nối"}</span>
           </div>

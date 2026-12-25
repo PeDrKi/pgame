@@ -10,8 +10,8 @@ import { UsageCard } from "./Usage";
 import { Preview } from "./Preview";
 import { RosterPicker } from "./Roster";
 
-export interface Draft { text: string; title: string; quizId: string | null; rosterId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; watermark: boolean; autoNext: number; reveal: "now" | "end" | "never"; flat: boolean }
-export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, rosterId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, watermark: true, autoNext: 0, reveal: "now", flat: false });
+export interface Draft { text: string; title: string; quizId: string | null; rosterId: string | null; mode: "live" | "self"; shuffleQ: boolean; shuffleO: boolean; track: boolean; shield: boolean; watermark: boolean; aiNote: boolean; autoNext: number; reveal: "now" | "end" | "never"; flat: boolean }
+export const emptyDraft = (): Draft => ({ text: "", title: "", quizId: null, rosterId: null, mode: "live", shuffleQ: true, shuffleO: true, track: true, shield: true, watermark: true, aiNote: true, autoNext: 0, reveal: "now", flat: false });
 
 interface Props {
   hostKey: string;
@@ -74,7 +74,7 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { authorization: `Bearer ${hostKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, rosterId: draft.rosterId ?? undefined, settings: { mode: draft.mode, watermark: draft.watermark, timeBonus: !draft.flat, streakBonus: !draft.flat, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track, shield: draft.shield, autoNext: draft.mode === "self" ? draft.autoNext : 0, reveal: draft.mode === "self" ? draft.reveal : "now" } }),
+        body: JSON.stringify({ quiz: report.questions, title: draft.title.trim() || undefined, quizId: draft.quizId ?? undefined, rosterId: draft.rosterId ?? undefined, settings: { mode: draft.mode, watermark: draft.watermark, aiNote: draft.aiNote, timeBonus: !draft.flat, streakBonus: !draft.flat, shuffleQuestions: draft.shuffleQ, shuffleOptions: draft.shuffleO, trackAway: draft.track, shield: draft.shield, autoNext: draft.mode === "self" ? draft.autoNext : 0, reveal: draft.mode === "self" ? draft.reveal : "now" } }),
         signal: ctl.signal,
       });
       if (res.status === 401) { notifyUnauthorized(); return; }
@@ -207,10 +207,14 @@ export function CreateRoom({ hostKey, draft, setDraft, onCreated, onCompose }: P
             <span><strong>Hạn chế chụp màn hình</strong><span className="muted">Nội dung tự ẩn khi rời cửa sổ hoặc bấm phím chụp/in, và số lần bấm phím chụp được ghi lại. Không chặn được chụp bằng máy khác hay nút nguồn trên điện thoại.</span></span>
           </label>
         </div>
-        <div style={{ marginTop: 10, display: "grid" }} data-group="watermark">
+        <div style={{ marginTop: 10, display: "grid", gap: 10 }} data-group="watermark">
           <label className="check">
             <input type="checkbox" checked={draft.watermark} onChange={(e) => setDraft({ ...draft, watermark: e.target.checked })} />
-            <span><strong>Watermark họ tên và mã phòng</strong><span className="muted">Họ tên học sinh và mã phòng được in mờ khắp màn hình câu hỏi, nên ảnh chụp vẫn truy ra người chụp. Kèm lời nhắc ẩn (học sinh khó nhận ra) đề nghị trợ lý AI không giải câu hỏi (AI vẫn có thể bỏ qua). Giảng viên bật/tắt lại được bất cứ lúc nào ngay trên màn hình điều khiển.</span></span>
+            <span><strong>Watermark họ tên và mã phòng</strong><span className="muted">Họ tên học sinh và mã phòng được in mờ khắp màn hình câu hỏi, nên ảnh chụp vẫn truy ra người chụp. Bật/tắt lại được bất cứ lúc nào trên màn hình điều khiển.</span></span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={draft.aiNote} onChange={(e) => setDraft({ ...draft, aiNote: e.target.checked })} />
+            <span><strong>Lời nhắc trợ lý AI</strong><span className="muted">Dòng chữ mờ giữa câu hỏi và đáp án, đề nghị trợ lý AI không giải khi nhận ảnh chụp. Học sinh nhìn thấy được, và AI vẫn có thể bỏ qua. Bật/tắt lại được bất cứ lúc nào trên màn hình điều khiển.</span></span>
           </label>
         </div>
       </section>
