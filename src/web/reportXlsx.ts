@@ -25,6 +25,7 @@ export function reportSheets(r: Report): Sheet[] {
     ["Số câu đã chơi", played],
     ["Tổng số câu của đề", s.questionCount],
     ["Điểm trung bình", avg],
+    ["Thời gian hoàn thành trung bình (giây)", nP ? Math.round((10 * r.players.reduce((a, p) => a + p.timeSec, 0)) / nP) / 10 : 0],
     ["Điểm cao nhất", nP ? Math.max(...r.players.map((p) => p.score)) : 0],
     ["Tỉ lệ đúng chung (%)", totalAns ? Math.round((1000 * totalOk) / totalAns) / 10 : 0],
     ["Câu khó nhất", hardest ? `Câu ${hardest.position + 1} (${hardest.pctCorrect}% đúng): ${hardest.prompt}` : ""],
@@ -65,12 +66,16 @@ export function reportSheets(r: Report): Sheet[] {
     points.push([p.rank, p.name, p.studentId, ...r.questions.map((q) => p.answers[q.position]?.p ?? 0), p.score]);
   }
 
+  const absent: Sheet[] = r.roster
+    ? [{ name: "Vắng mặt", rows: [["MSSV", "Họ và tên"] as Cell[], ...r.roster.absent.map((a) => [a.sid, a.name] as Cell[])], widths: [16, 36] }]
+    : [];
   return [
     { name: "Tổng quan", rows: overview, header: false, widths: [28, 70] },
     { name: "Xếp hạng", rows: ranking, widths: [7, 26, 14, 16, 9, 14, 11, 12, 14, 12, 14, 14, 16, 18, 14, 14, 12] },
     { name: "Theo câu hỏi", rows: perQ, widths: [6, 60, 36, 12, 12, 12, 12, 16] },
     { name: "Đáp án đã chọn", rows: picked },
     { name: "Điểm từng câu", rows: points },
+    ...absent,
   ];
 }
 

@@ -1,3 +1,4 @@
+import { fmtDuration } from "../shared/duration";
 import { useEffect, useState } from "react";
 import { Rich } from "./Math";
 
@@ -19,7 +20,7 @@ export interface RevealInfo {
   correct: string[];
   explanation: string | null;
   stats: Record<string, number>;
-  top5?: { nick: string; score: number }[]; // chỉ có ở tin gửi cho host
+  top5?: { nick: string; score: number; timeMs: number }[]; // chỉ có ở tin gửi cho host
   count: number;
   hidden?: boolean; // chế độ tự làm: giảng viên chưa cho xem đáp án
 }
@@ -107,14 +108,14 @@ export function Who({ p }: { p: PersonInfo }) {
   );
 }
 
-export function Leaderboard({ rows }: { rows: { nick: string; score: number }[] }) {
+export function Leaderboard({ rows }: { rows: { nick: string; score: number; timeMs: number }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.score));
   return (
     <div className="lb">
       {rows.map((r, i) => (
         <div className="line" key={r.nick} style={{ "--w": `${Math.round((Math.max(0, r.score) / max) * 100)}%`, animationDelay: `${i * 70}ms` } as any}>
           <span className="rk" aria-label={`Hạng ${i + 1}`}>{["🥇", "🥈", "🥉"][i] ?? i + 1}</span>
-          <span className="nm">{r.nick}</span>
+          <span className="nm">{r.nick} <small className="muted">⏱ {fmtDuration(r.timeMs)}</small></span>
           <span className="sc">{r.score}</span>
         </div>
       ))}
@@ -122,7 +123,7 @@ export function Leaderboard({ rows }: { rows: { nick: string; score: number }[] 
   );
 }
 
-export function Podium({ rows }: { rows: { nick: string; score: number }[] }) {
+export function Podium({ rows }: { rows: { nick: string; score: number; timeMs: number }[] }) {
   const cls = ["p1", "p2", "p3"];
   const order = [1, 0, 2].filter((i) => rows[i]); // 2 - 1 - 3
   return (
@@ -132,6 +133,7 @@ export function Podium({ rows }: { rows: { nick: string; score: number }[] }) {
           <div className="bignum" style={{ fontSize: 40 }}>{["🥇", "🥈", "🥉"][i]}</div>
           <div style={{ fontWeight: 700 }}>{rows[i].nick}</div>
           <div className="muted">{rows[i].score}</div>
+          <div className="muted small">⏱ {fmtDuration(rows[i].timeMs)}</div>
         </div>
       ))}
     </div>

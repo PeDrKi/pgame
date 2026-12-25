@@ -22,10 +22,11 @@ const FLOATERS: [number, number, number, number][] = [
  * Màn hình chờ của học sinh: hình A/B/C/D trôi nhẹ phía sau, lời chào, ba chấm nhảy, số người chơi và mẹo xoay vòng.
  * Chỉ dùng CSS (transform/opacity) nên nhẹ cho máy yếu và mạng yếu; tự tắt khi người dùng bật "giảm chuyển động".
  */
-export function WaitingScreen({ nick, count, names, track }: { nick: string; count: number; names: string[]; track: boolean }) {
+export function WaitingScreen({ nick, count, names, track, flat }: { nick: string; count: number; names: string[]; track: boolean; flat?: boolean }) {
   const tips = [
-    "Trả lời đúng và nhanh sẽ được cộng điểm thưởng.",
-    "Điểm thưởng cho tốc độ và chuỗi đúng liên tiếp tùy theo cài đặt của giảng viên.",
+    ...(flat
+      ? ["Phòng này tính điểm cố định: mỗi câu đúng được đúng số điểm của câu đó, không phụ thuộc tốc độ hay chuỗi đúng.", "Hãy đọc kỹ rồi trả lời: nhanh hơn không được thêm điểm."]
+      : ["Trả lời đúng và nhanh sẽ được cộng điểm thưởng.", "Điểm thưởng cho tốc độ và chuỗi đúng liên tiếp tùy theo cài đặt của giảng viên."]),
     "Mạng yếu cũng không sao: đáp án của bạn được giữ lại và tự gửi lại khi có mạng.",
     "Lỡ thoát trang? Mở lại liên kết là bạn vào lại đúng chỗ, điểm vẫn còn.",
     track ? "Giảng viên có thể thấy khi bạn rời màn hình làm bài, nên hãy giữ nguyên trang này." : "Chuẩn bị sẵn sàng: bạn sẽ chọn A, B, C hoặc D ngay trên điện thoại.",
@@ -60,6 +61,7 @@ export function WaitingScreen({ nick, count, names, track }: { nick: string; cou
             ))}
           </ul>
         ) : null}
+        {count > names.length && names.length > 0 ? <p className="muted small">…và {count - names.length} bạn khác</p> : null}
         <p key={tip} className="wait-tip muted">💡 {tips[tip]}</p>
       </div>
     </div>

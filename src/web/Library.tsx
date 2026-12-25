@@ -5,7 +5,7 @@ import { DropZone } from "./DropZone";
 import { Editor, blankEditor, isDirty, snapshot, type EditorState } from "./Editor";
 import { readQuizFile, titleFromFileName } from "./fileRead";
 import { Icon } from "./icons";
-import { importQuiz, parseTable, questionsToCsv, type QuizQuestion } from "./quizImport";
+import { SAMPLE_CSV, importQuiz, parseTable, questionsToCsv, type QuizQuestion } from "./quizImport";
 import { cleanTags, fold } from "../shared/text";
 import { useHotkeys } from "./hotkeys";
 import { DeckStats } from "./DeckStats";
@@ -428,6 +428,11 @@ export function Library({ hostKey, editor, setEditor, onCreateRoom }: Props) {
       <DropZone multiple compact onFiles={(f) => void dropFiles(f)}>
         {importing ? "Đang nhập đề…" : `1 file: mở ra để xem lại. Nhiều file: lưu luôn mọi file hợp lệ${typeof cat === "string" ? ` vào "${catLabel(cat)}"` : ""}. File sao lưu .json: khôi phục cả kho.`}
       </DropZone>
+      <div className="row" style={{ gap: 8, margin: "8px 0 0", alignItems: "center", flexWrap: "wrap" }}>
+        <span className="muted small">Chưa có file? Tải mẫu rồi điền câu hỏi:</span>
+        <a className="btn sm" href="/mau-de-thi.xlsx" download="mau-de-thi.xlsx"><Icon name="download" size={16} /> Mẫu Excel</a>
+        <a className="btn sm" href={`data:text/csv;charset=utf-8,%EF%BB%BF${encodeURIComponent(SAMPLE_CSV.replace(/\n/g, "\r\n"))}`} download="mau-de-thi.csv"><Icon name="download" size={16} /> Mẫu CSV</a>
+      </div>
 
       {undo ? (
         <div className="undobar" role="status">

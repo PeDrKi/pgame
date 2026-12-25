@@ -50,7 +50,8 @@ A.send(JSON.stringify({ type: "answer", pos: 0, response: ["a"] })); B.send(JSON
 await host.waitForFunction(() => [...document.querySelectorAll("button")].some((x) => x.textContent.includes("Câu tiếp") && !x.disabled), { timeout: 8000 });
 await click(host, "Câu tiếp"); await sleep(1000);
 A.send(JSON.stringify({ type: "answer", pos: 1, response: ["a"] })); await sleep(600); // Bình chưa trả lời câu 2
-page: { host.on("dialog", (d) => d.accept()); await click(host, "Kết thúc"); await sleep(2500); }
+page: { let endMsg = ""; host.on("dialog", (d) => { endMsg = d.message(); d.accept(); }); await click(host, "Kết thúc"); await sleep(2500);
+  console.log("   hộp xác nhận:", endMsg); check(/Còn 1 học sinh đang làm/.test(endMsg) && /Bình/.test(endMsg) && !/Sinh An/.test(endMsg), "hộp xác nhận phải nêu Bình chưa trả lời: " + endMsg); }
 
 // 4) Báo cáo
 console.log("3b) A nhận:", A.msgs.map((m) => m.type + (m.points !== undefined ? `(${m.points}đ)` : "")).join(", "));

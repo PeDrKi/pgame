@@ -1,3 +1,4 @@
+import { fmtDuration } from "../shared/duration";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Icon } from "./icons";
@@ -5,11 +6,14 @@ import { Rich } from "./Math";
 import { downloadBytes, safeFile } from "./download";
 import { reportToXlsx } from "./reportXlsx";
 import { XLSX_MIME } from "../shared/xlsxWrite";
+import { StudentSummary } from "./StudentSummary";
 
-interface SessionRow { id: string; title: string; pin: string; finished_at: number; played_count: number; question_count: number; player_count: number; avg_score: number | null }
+interface SessionRow { id: string; quiz_id: string | null; title: string; pin: string; finished_at: number; played_count: number; question_count: number; player_count: number; avg_score: number | null; avg_time_ms: number | null }
 interface Answer { r: string[]; c: number; ms: number; p: number }
 export interface Report {
-  session: { id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; shield?: boolean; autoNext?: number; reveal?: string };
+  anonymized?: boolean;
+  roster?: { name: string; total: number; absent: { sid: string; name: string }[] } | null;
+  session: { timeBonus?: boolean; streakBonus?: boolean; id: string; title: string; pin: string; startedAt: number | null; finishedAt: number; playedCount: number; questionCount: number; playerCount: number; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; shield?: boolean; autoNext?: number; reveal?: string };
   players: { rank: number; name: string; studentId: string; nickname: string; score: number; timeSec: number; correctCount: number; bestStreak: number; unanswered: number; awayCount?: number; awaySec?: number; awayQs?: number[]; fastCount?: number; shotCount?: number; offCount?: number; offSec?: number; answers: (Answer | null)[] }[];
   questions: { position: number; prompt: string; options: { id: string; text: string }[]; correct: string[]; answered: number; unanswered: number; correctCount: number; pctCorrect: number; avgSec: number | null; optionCounts: Record<string, number> }[];
 }
@@ -18,7 +22,8 @@ const fmt = (t: number) => new Date(t).toLocaleString("vi-VN", { dateStyle: "sho
 const medal = (r: number) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : String(r));
 /** Có tín hiệu đáng xem lại: rời màn hình từ 3 lần, từ 3 câu đúng trong dưới 1 giây, hoặc có bấm phím chụp màn hình. Chỉ là gợi ý, không phải bằng chứng. */
 const suspect = (p: { awayCount?: number; fastCount?: number; shotCount?: number }) => (p.awayCount ?? 0) >= 3 || (p.fastCount ?? 0) >= 3 || (p.shotCount ?? 0) >= 1;
-const cell = (v: string | number) => { const s = String(v); return /[",;\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+// Chữ bắt đầu bằng = + - @ (ví dụ biệt danh "=1+1") thì thêm dấu nháy đơn để Excel không chạy như công thức
+const cell = (v: string | number) => { const s = typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v); return /[",;\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 /** CSV mở được trong Excel (có BOM): mỗi người một dòng, mỗi câu một cột (đáp án đã chọn, đúng/sai). */
 export function reportToCsv(r: Report): string {
@@ -43,6 +48,8 @@ export function Reports(props: { hostKey: string }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
+  const [anonAsk, setAnonAsk] = useState(false);
+  const [view, setView] = useState<"sessions" | "students">("sessions");
 
   const load = () => {
     setErr("");
@@ -51,12 +58,17 @@ export function Reports(props: { hostKey: string }) {
   useEffect(load, [props.hostKey]);
 
   async function show(id: string) {
-    setBusy(true); setErr("");
+    setAnonAsk(false); setBusy(true); setErr("");
     try { setOpen(await api<Report>(`/api/sessions/${id}`, props.hostKey)); window.scrollTo({ top: 0 }); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   async function del(r: { id: string; title: string }) {
     if (!confirm(`Xóa báo cáo "${r.title}"? Không khôi phục được.`)) return;
     try { await api(`/api/sessions/${r.id}`, props.hostKey, { method: "DELETE" }); setOpen(null); load(); } catch (e) { setErr((e as Error).message); }
+  }
+
+  async function anonymize(id: string) {
+    setBusy(true); setErr("");
+    try { await api(`/api/sessions/${id}`, props.hostKey, { method: "PATCH", body: { anonymize: true } }); setAnonAsk(false); setOpen(await api<Report>(`/api/sessions/${id}`, props.hostKey)); load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
   if (open) {
@@ -79,16 +91,30 @@ export function Reports(props: { hostKey: string }) {
           <div className="row" style={{ gap: 8 }}>
             <button className="btn primary" onClick={() => downloadBytes(`${safeFile(s.title)}-${s.pin}.xlsx`, reportToXlsx(open), XLSX_MIME)} title="File Excel có 5 sheet: tổng quan, xếp hạng, theo câu hỏi, đáp án đã chọn, điểm từng câu"><Icon name="download" size={18} /> Tải Excel</button>
             <button className="btn" onClick={() => download(`bao-cao-${s.pin}.csv`, reportToCsv(open))} title="Bảng điểm dạng CSV (một sheet)"><Icon name="download" size={18} /> CSV</button>
+            {open.anonymized ? null : <button className="btn" onClick={() => setAnonAsk(true)} title="Xóa họ tên, MSSV và biệt danh khỏi báo cáo này, giữ điểm và thống kê"><Icon name="close" size={18} /> Ẩn danh</button>}
             <button className="btn ghost danger" onClick={() => del({ id: s.id, title: s.title })} aria-label="Xóa báo cáo" title="Xóa báo cáo"><Icon name="trash" size={18} /></button>
           </div>
         </div>
 
+        {anonAsk ? (
+          <div className="callout" role="alertdialog" aria-labelledby="anon-h" style={{ display: "grid", gap: 8 }}>
+            <strong id="anon-h">Ẩn danh báo cáo này?</strong>
+            <span>Họ tên, MSSV và biệt danh của {open.players.length} người chơi sẽ bị xóa vĩnh viễn (thay bằng “Ẩn danh 1, 2, …”). Điểm và thống kê giữ nguyên. Không khôi phục được; hãy tải Excel trước nếu còn cần.</span>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn danger-solid" disabled={busy} onClick={() => anonymize(s.id)} autoFocus>Ẩn danh vĩnh viễn</button>
+              <button className="btn ghost" onClick={() => setAnonAsk(false)}>Hủy</button>
+            </div>
+          </div>
+        ) : null}
         <div className="stats">
           <div className="stat"><div className="stat-n">{s.playerCount}</div><div className="muted">người chơi</div></div>
           <div className="stat"><div className="stat-n">{s.playedCount}/{s.questionCount}</div><div className="muted">câu đã chơi</div></div>
           <div className="stat"><div className="stat-n">{avg}</div><div className="muted">điểm trung bình</div></div>
+          <div className="stat"><div className="stat-n">{fmtDuration(open.players.length ? (1000 * open.players.reduce((a, p) => a + p.timeSec, 0)) / open.players.length : 0)}</div><div className="muted">thời gian hoàn thành TB</div></div>
           <div className="stat"><div className="stat-n">{pct}%</div><div className="muted">tỉ lệ đúng chung</div></div>
         </div>
+        {open.anonymized ? <div className="chips"><span className="chip">Đã ẩn danh: không còn họ tên và MSSV</span></div> : null}
+        {s.timeBonus === false && s.streakBonus === false ? <div className="chips"><span className="chip">Điểm cố định theo câu</span></div> : null}
         {s.shuffleQuestions || s.shuffleOptions || s.trackAway || s.shield || s.autoNext || (s.reveal && s.reveal !== "now") ? (
           <div className="chips">
             {s.shuffleQuestions ? <span className="chip">Đã đảo câu hỏi</span> : null}
@@ -125,6 +151,18 @@ export function Reports(props: { hostKey: string }) {
           </table></div>
         </section>
 
+        {open.roster ? (
+          <section className="panel" aria-labelledby="absent-h">
+            <div className="panel-head"><h2 id="absent-h">Vắng mặt ({open.roster.absent.length}/{open.roster.total})</h2><span className="muted">Danh sách lớp “{open.roster.name}”</span></div>
+            {open.roster.absent.length === 0 ? <p className="muted">Cả lớp đều đã tham gia.</p> : (
+              <div className="tablewrap"><table className="table">
+                <thead><tr><th>MSSV</th><th>Họ và tên</th></tr></thead>
+                <tbody>{open.roster.absent.map((a) => <tr key={a.sid}><td className="sidcell">{a.sid}</td><td>{a.name}</td></tr>)}</tbody>
+              </table></div>
+            )}
+          </section>
+        ) : null}
+
         <section className="panel">
           <div className="panel-head"><h2>Theo từng câu</h2></div>
           <ol className="qreport">
@@ -150,6 +188,7 @@ export function Reports(props: { hostKey: string }) {
     );
   }
 
+  const decks = (() => { const m = new Map<string, string>(); for (const r of rows ?? []) if (r.quiz_id && !m.has(r.quiz_id)) m.set(r.quiz_id, r.title); return [...m].map(([id, title]) => ({ id, title })); })();
   const shown = (rows ?? []).filter((r) => !q.trim() || r.title.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <>
@@ -159,6 +198,11 @@ export function Reports(props: { hostKey: string }) {
           <p className="muted">Kết quả các buổi đã chơi. Báo cáo tự lưu khi buổi chơi kết thúc.</p>
         </div>
       </div>
+      <div className="seg" role="tablist" aria-label="Kiểu xem báo cáo" style={{ marginBottom: 12 }}>
+        <button role="tab" aria-selected={view === "sessions"} className={"btn sm" + (view === "sessions" ? " primary" : "")} onClick={() => setView("sessions")}>Từng buổi</button>
+        <button role="tab" aria-selected={view === "students"} className={"btn sm" + (view === "students" ? " primary" : "")} onClick={() => setView("students")}>Theo sinh viên</button>
+      </div>
+      {view === "students" ? <StudentSummary hostKey={props.hostKey} decks={decks} /> : <>
 
       {rows && rows.length > 4 ? (
         <label className="search">
@@ -185,6 +229,7 @@ export function Reports(props: { hostKey: string }) {
                 <span className="chip"><Icon name="users" size={14} /> {r.player_count} người</span>
                 <span className="chip">{r.played_count}/{r.question_count} câu</span>
                 <span className="chip">TB {r.avg_score ?? 0} điểm</span>
+                <span className="chip">TB {fmtDuration(r.avg_time_ms ?? 0)}</span>
               </div>
             </div>
             <div className="qitem-actions">
@@ -193,6 +238,7 @@ export function Reports(props: { hostKey: string }) {
           </li>
         ))}
       </ul>
+      </>}
     </>
   );
 }

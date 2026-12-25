@@ -71,9 +71,21 @@ check(/1\/2\s*\|?\s*đã hoàn thành/.test(t.replace(/\|/g, "")) || /1\/2/.test
 check(/An/.test(t) && /Bình/.test(t) && /Hoàn thành/.test(t) && /Đang làm câu 2/.test(t), "bảng thiếu trạng thái từng học sinh");
 await host.screenshot({ path: `${SP}/shots/33-dashboard.png`, fullPage: true });
 
+// Bật/tắt thống kê từng câu
+check(/Theo từng câu/.test(await text(host)) && /chưa ai làm|đúng \(/.test(await text(host)), "mặc định phải hiện thống kê từng câu");
+await click(host, "Ẩn thống kê từng câu"); await sleep(400);
+t = await text(host);
+check(/Đang ẩn thống kê từng câu/.test(t) && !/chưa ai làm/.test(t) && /Họ tên/i.test(t), "ẩn xong phải thấy dòng báo đang ẩn, bảng học sinh vẫn còn: " + t.slice(0, 80));
+check(await host.evaluate(() => document.querySelector('button[aria-controls="perq-body"]')?.getAttribute("aria-expanded") === "false"), "nút phải có aria-expanded=false khi đang ẩn");
+check(await host.evaluate(() => localStorage.getItem("pgame.dash.perq") === "0"), "lựa chọn ẩn phải được nhớ trong trình duyệt");
+await click(host, "Hiện thống kê từng câu"); await sleep(400);
+check(!/Đang ẩn thống kê từng câu/.test(await text(host)) && /Theo từng câu/.test(await text(host)), "bấm Hiện phải hiện lại thống kê");
+
 // Kết thúc
-host.on("dialog", (d) => d.accept());
+let endMsg = ""; host.on("dialog", (d) => { endMsg = d.message(); d.accept(); });
 await click(host, "Kết thúc buổi"); await sleep(2500);
+console.log("   hộp xác nhận:", endMsg);
+check(/Còn 1\/2 học sinh chưa làm xong/.test(endMsg) && /Bình.*xong 1\/5/.test(endMsg) && !/Sinh An/.test(endMsg), "hộp xác nhận phải nêu Bình còn đang làm: " + endMsg);
 const tA = await text(A); const tB = await text(B);
 console.log("8) kết quả cuối An:", tA.slice(0, 120), "| Bình:", tB.slice(0, 120));
 check(/Kết thúc/.test(tA) && /Hạng \d/.test(tA), "An không thấy kết quả cuối kèm hạng");

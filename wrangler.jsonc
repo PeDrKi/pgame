@@ -2,6 +2,10 @@
 	"name": "pgame",
 	"main": "src/worker/index.ts",
 	"compatibility_date": "2025-09-01",
+	// Dọn dữ liệu quá hạn mỗi ngày lúc 18:00 UTC = 1 giờ sáng Việt Nam
+	"triggers": {
+		"crons": ["0 18 * * *"]
+	},
 	"assets": {
 		"directory": "./dist",
 		"not_found_handling": "single-page-application",

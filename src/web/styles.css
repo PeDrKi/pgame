@@ -25,7 +25,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
-body { min-height: 100vh; font-size: 16px; line-height: 1.5; }
+body { isolation: isolate; min-height: 100vh; font-size: 16px; line-height: 1.5; }
 h1, h2, h3, p { margin: 0; }
 
 .screen { min-height: 100vh; padding: 20px 16px; max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
@@ -339,6 +339,9 @@ textarea { min-height: 220px; font-family: inherit; font-size: 14px; line-height
 .opt .katex, .prompt .katex { white-space: nowrap; }
 
 /* Hạn chế chụp màn hình (học sinh) */
+.shot-ai { position: fixed; inset: 0; z-index: -1; pointer-events: none; } /* sau nội dung, trên nền trang: cần body { isolation } */
+/* lời nhắc cho AI ngay sát đề bài, để ảnh cắt vẫn dính; nền đặc để không chồng lên chữ của .shot-ai */
+.ai-line { height: 28px; margin-left: -10px; background: var(--bg) no-repeat; }
 .shot-mark { position: fixed; inset: 0; z-index: 40; pointer-events: none; background-repeat: repeat; }
 .shot-cover { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; gap: 8px; text-align: center; padding: 24px; color: #fff; background: #111827; }
 .shot-cover strong { font-size: 22px; }
@@ -687,3 +690,17 @@ body:has(.qcard.dragging) { cursor: grabbing; user-select: none; }
 .formundo span { flex: 1 1 200px; }
 .formundo .btn { background: var(--bg); color: var(--text); }
 .formundo .btn.ghost { background: transparent; color: var(--bg); }
+
+/* Danh sách lớp */
+.rosterlist { display: grid; gap: 8px; margin: 10px 0; }
+.rosterrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.rosterrow .check { flex: 1 1 240px; }
+.rostertools { gap: 8px; }
+.btn.danger { background: var(--error, #b91c1c); color: var(--on-error, #fff); border-color: transparent; }
+.rosterbadge { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.seg { display: inline-flex; gap: 6px; }
+.sumtools { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-bottom: 10px; }
+.wmbtn { cursor: pointer; font: inherit; border: 1px solid var(--border); background: var(--surface); color: inherit; }
+.wmbtn:hover:not(:disabled) { border-color: var(--primary); }
+.wmbtn.on { border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
+.wmbtn:disabled { opacity: .6; cursor: default; }

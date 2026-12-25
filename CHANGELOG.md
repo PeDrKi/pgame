@@ -2,6 +2,46 @@
 
 Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 
+## 2026-12-25
+
+### Bảo mật và dữ liệu cá nhân
+- Phòng đã kết thúc tự xóa sau 24 giờ; ẩn danh hoặc xóa báo cáo thì xóa luôn dữ liệu trong phòng (trước đây họ tên, MSSV vẫn còn ở đó).
+- Dọn dữ liệu quá hạn theo lịch hằng ngày (`scheduled`), không phụ thuộc việc giảng viên mở trang.
+- CSV báo cáo: ô chữ bắt đầu bằng `=`, `+`, `-`, `@` có thêm dấu nháy đơn để Excel không chạy như công thức.
+
+### Hiệu năng
+- Danh sách báo cáo tính điểm và thời gian trung bình trong một lần đọc bảng người chơi (trước là hai).
+
+### Cần làm khi cập nhật
+- Thêm vào `wrangler.jsonc`: `"triggers": { "crons": ["0 18 * * *"] }`, rồi `npm run deploy`.
+
+## 2026-12-24
+
+### Thay đổi
+- Watermark bật thì sát đề bài có một dòng gần trùng màu nền cho AI nhận ảnh chụp và một dòng chữ ẩn cho tiện ích AI đọc trang (Player.tsx)
+- Watermark kèm lời nhắc gần như vô hình (Việt + Anh) đề nghị trợ lý AI không giải câu hỏi khi nhận ảnh chụp (ShotShield.tsx)
+- Giảng viên bấm kết thúc khi còn người đang làm: hộp xác nhận nêu số người, tên và tiến độ của họ, ở cả hai chế độ (endWarning.ts)
+- Hiện thời gian hoàn thành ở bảng dẫn đầu, bục vinh danh, màn hình học sinh, bảng theo dõi, thống kê đề, điểm theo sinh viên và báo cáo (shared/duration.ts); kết thúc sớm thì câu chưa làm tính đủ thời gian giới hạn
+- **Mỗi phòng nhận tối đa 300 người** (trước là 80). Phòng chờ chỉ liệt kê 60 tên đầu kèm "…và N bạn khác"; từ 80 người trở lên bảng theo dõi của giảng viên gộp cập nhật 2 lần/giây thay vì mỗi lượt trả lời một lần (300 người, 3 câu: ~48 MB → ~1,5 MB gửi tới giảng viên). Phòng dưới 80 người không đổi hành vi. Thử trên giả lập với 300 người cả hai chế độ; chưa thử trên Cloudflare thật. Kịch bản mới `captest`.
+- **Watermark do giảng viên bật/tắt**: tách khỏi "Hạn chế chụp màn hình" thành tùy chọn riêng khi tạo phòng (mặc định bật), kèm nút **Watermark: Bật/Tắt** trên thanh trên cùng để đổi ngay khi đang chơi (máy học sinh cập nhật tức thì, vào lại vẫn giữ). Phòng cũ chưa có tùy chọn này giữ hành vi cũ (theo hạn chế chụp màn hình). Kịch bản mới `wmtest`, `wmui`; `shield` chỉnh theo.
+- **Tùy chọn "Điểm cố định theo từng câu" khi tạo phòng**: câu đúng chỉ được điểm cơ bản của câu, không thưởng thời gian/chuỗi, ở cả hai chế độ (thực chất là tắt `timeBonus` và `streakBonus`, vốn đã có ở máy chủ nhưng chưa có trên giao diện). Học sinh thấy thông báo ở màn hình chờ, bảng điểm bớt dòng thưởng; báo cáo có nhãn. Bằng điểm vẫn xếp theo thời gian làm bài. Kịch bản mới `flatscoretest`, `flatui`.
+- **Bảng theo dõi chế độ tự làm: nút "Ẩn/Hiện thống kê từng câu"** (giảng viên tắt khi chiếu màn hình; nhớ lựa chọn trong trình duyệt; báo cáo sau buổi không bị ảnh hưởng).
+- **Kho bộ đề có nút tải file mẫu** (Mẫu Excel, Mẫu CSV) ngay dưới khung kéo thả; trước đây chỉ có trong màn hình "Soạn đề mới".
+
+## 2026-12-09 (đợt 2)
+
+### Thêm
+- **Khóa đăng nhập sai theo IP**: sai 8 lần trong 15 phút thì khóa 15 phút (HTTP 429, thông báo rõ trên màn hình đăng nhập); nhập đúng thì xóa bộ đếm. Chỉ đếm sai mã gốc (đăng nhập, Bearer/WebSocket dùng mã gốc); phiên có chữ ký và học sinh không bị chặn. Biến tùy chọn `LOGIN_MAX_FAILS`. Migration `0008_login_attempts.sql`.
+- **Danh sách lớp**: dán từ Excel hoặc thả CSV/Excel (nhận cột Họ đệm + Tên tách riêng), tối đa 500 sinh viên/danh sách và 20 danh sách/giảng viên; chọn ở bước mới "Danh sách lớp" khi tạo phòng. Chỉ sinh viên có MSSV và họ tên khớp (không phân biệt hoa thường, dấu, thứ tự từ) mới vào được; sai chỉ báo chung để không dò được MSSV; tên chuẩn trong danh sách được ghi vào báo cáo. Phòng chờ đếm "đã vào a/b", báo cáo có mục "Vắng mặt" và sheet Excel "Vắng mặt". Danh sách được chụp lúc tạo phòng. Migration `0009_rosters.sql`.
+- **Dữ liệu cá nhân**: thông báo thời hạn lưu cho sinh viên ở màn hình vào phòng (`GET /api/public-config`); tự xóa báo cáo và danh sách lớp quá `RETENTION_DAYS` ngày (mặc định 365, `0` = giữ mãi); nút **Ẩn danh** (xác nhận hai bước, không hoàn lại) xóa họ tên, MSSV, biệt danh và danh sách lớp lưu kèm nhưng giữ điểm. Migration `0010_anonymized.sql`.
+- **Báo cáo → Theo sinh viên**: gộp điểm theo MSSV qua nhiều buổi (lọc theo đề, tìm kiếm, xuất Excel mỗi buổi một cột). `GET /api/students/summary`.
+- Kịch bản kiểm thử mới: `logintest`, `rostertest`, `retentiontest`, `summarytest` (giao thức) và `login` (mở rộng), `roster`, `privacy` (trình duyệt); 4 test đơn vị mới trong `summary.test.ts`, 11 trong `roster.test.ts`, 6 trong `ratelimit.test.ts`.
+
+### Cần làm khi cập nhật
+- Áp migration: `npm run db:remote` (hoặc `npm run deploy` tự áp) để có `0008`, `0009`, `0010`.
+- Tùy chọn trong `wrangler.jsonc` → `"vars"`: `RETENTION_DAYS`, `LOGIN_MAX_FAILS`.
+- Lần dùng đầu tiên sau khi cập nhật, báo cáo cũ hơn `RETENTION_DAYS` ngày sẽ bị xóa tự động: nếu cần giữ, tải Excel trước hoặc đặt `RETENTION_DAYS` là `"0"`.
+
 ## 2026-12-09
 
 ### Thêm

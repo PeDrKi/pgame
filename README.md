@@ -13,7 +13,7 @@ npm run dev        # build giao diện + chạy Worker giả lập tại http://
 - Học sinh: mở `http://localhost:8787`, nhập PIN, rồi họ tên thật và mã sinh viên (biệt danh không bắt buộc) (hoặc mở thẳng `/p/<PIN>`).
 - Thử bằng điện thoại cùng wifi: dùng địa chỉ IP máy tính thay cho `localhost` (ví dụ `http://192.168.1.10:8787`).
 
-Các lệnh khác: `npm test`, `npm run typecheck`, `npm run loadtest` (70 học sinh giả lập), `npm run dev:ui` (Vite có HMR, cần `wrangler dev` đang chạy ở cổng 8787).
+Các lệnh khác: `npm test`, `npm run typecheck`, `npm run loadtest` (70 học sinh giả lập; thêm số người ở cuối lệnh để thử phòng đông, ví dụ `npm run loadtest -- http://localhost:8787 300`), `npm run dev:ui` (Vite có HMR, cần `wrangler dev` đang chạy ở cổng 8787).
 
 ## Đưa lên web (tài khoản Cloudflare miễn phí)
 
@@ -38,7 +38,7 @@ Chưa đặt `HOST_SECRET` thì không ai tạo được phòng (server từ ch�
 ## Giới hạn của bản chạy thử (làm dần theo thứ tự)
 
 1. Giảng viên đăng nhập bằng mã riêng (`HOST_SECRET`, `HOST_SECRET_2`), chưa có đăng nhập Google. Muốn đổi mã thì chạy lại `wrangler secret put`.
-2. Phòng đã kết thúc vẫn nằm trong Durable Object (chưa tự xóa); báo cáo đã có bản lưu riêng trong D1.
+2. Phòng đã kết thúc tự xóa sau 24 giờ (báo cáo có bản lưu riêng trong D1). Phòng **chưa bấm kết thúc** thì chưa tự xóa.
 3. Chưa giới hạn nhập sai PIN theo IP, chưa có thời hạn chờ cho kết nối chưa xác thực.
 4. Chưa có: cho vào phòng giữa chừng, xáo thứ tự câu/phương án, tạm dừng, ảnh trong câu hỏi, âm thanh, công tắc sáng/tối, lọc tên không phù hợp.
 5. Chưa kiểm thử trên Cloudflare thật, wifi trường/4G và nhiều loại điện thoại.
@@ -64,7 +64,7 @@ Học sinh chỉ thấy hạng của mình; báo cáo có cột "Thời gian" v�
 - Trình duyệt **không lưu mã gốc**, chỉ lưu phiên có chữ ký của máy chủ. Phiên không đoán, không sửa được (đổi chủ phiên hay kéo dài hạn đều bị từ chối).
 - **Đổi mã** (`wrangler secret put HOST_SECRET` hoặc `HOST_SECRET_2`) thì **mọi phiên cũ tự hết hiệu lực**, giảng viên phải nhập mã mới. Đây cũng là cách thu hồi phiên khi nghi bị lộ hoặc mất máy.
 - Mạng yếu lúc mở trang không làm bị đăng xuất: chỉ khi máy chủ trả lời rằng phiên không hợp lệ mới quay về màn hình đăng nhập.
-- Đăng nhập sai mã bị làm chậm khoảng 0,7 giây mỗi lần để khó dò mã, vì vậy hãy đặt mã dài và khó đoán.
+- Đăng nhập sai mã bị làm chậm khoảng 0,7 giây mỗi lần, và **khóa tạm theo địa chỉ IP**: sai 8 lần trong 15 phút thì thử tiếp bị từ chối ("Nhập sai quá nhiều lần nên tạm khóa…") trong 15 phút; nhập đúng thì xóa bộ đếm. Chỉ đếm lần nhập **sai mã gốc** (đăng nhập, hoặc dùng mã gốc để gọi API/vào phòng với tư cách giảng viên); phiên đã đăng nhập (có chữ ký) và học sinh không bao giờ bị chặn. Số lần tối đa đổi được bằng biến `LOGIN_MAX_FAILS` trong `wrangler.jsonc` (`"vars"`). Lưu ý: nhiều người cùng một mạng (ví dụ wifi trường dùng chung một IP) thì dùng chung bộ đếm, nên người nhập sai nhiều có thể làm cả mạng bị khóa **đăng nhập** (không ảnh hưởng người đã đăng nhập). Vẫn nên đặt mã dài và khó đoán. Kiểm thử: `scripts/logintest.mjs`.
 - Trình duyệt đã dùng bản cũ (có lưu mã): lần mở đầu tiên tự đổi sang phiên rồi xóa mã đã lưu.
 - Công cụ dòng lệnh (`scripts/*.mjs`) vẫn gọi API bằng mã gốc.
 
@@ -78,7 +78,7 @@ Chọn lúc tạo phòng (tab "Soạn đề & tạo phòng" → "Cách chơi"):
    - Học sinh biết đúng/sai, đáp án đúng, giải thích và điểm ngay sau khi trả lời câu đó. Đáp án một câu chỉ gửi xuống sau khi em đó đã trả lời hoặc hết giờ.
    - **Bảng theo dõi của giảng viên** (cập nhật mỗi giây): số em hoàn thành, số em đang làm, tỉ lệ đúng chung, điểm trung bình; từng em đang ở câu nào, đúng bao nhiêu, điểm, có mất kết nối không; mỗi câu bao nhiêu % đúng và câu cả lớp hay sai nhất. Sắp xếp theo điểm, tiến độ hoặc tên.
    - Học sinh **vào muộn** được làm từ câu 1 nếu phòng chưa khóa. Rớt mạng thì vào lại làm tiếp đúng chỗ cũ.
-   - Giảng viên bấm **"Kết thúc buổi"** để chốt: em nào chưa xong bị chốt ở câu đang làm, ai cũng nhận hạng cuối của mình, và báo cáo được lưu vào D1 như bình thường.
+   - Giảng viên bấm **"Kết thúc buổi"** để chốt (hộp xác nhận nêu tên những em chưa làm xong): em nào chưa xong bị chốt ở câu đang làm, ai cũng nhận hạng cuối của mình, và báo cáo được lưu vào D1 như bình thường.
    - Tiến độ mỗi em lưu thành một dòng riêng (`pl:<id>`) trong Durable Object, nên 70 em làm cùng lúc chỉ ghi các dòng nhỏ, không ghi lại cả đề.
    - Thử tự động: `node scripts/selftest.mjs` (70 học sinh, tốc độ khác nhau, vào muộn, nối lại, hết giờ, bấm lặp, kiểm tra báo cáo).
 
@@ -131,6 +131,8 @@ Câu trả lời đúng được = **điểm cơ bản + thưởng thời gian +
 - Thưởng chuỗi: +10 cho mỗi câu đúng liên tiếp từ câu đúng thứ 2, tối đa +50. Sai hoặc bỏ trống thì chuỗi về 0.
 - Server tính theo đồng hồ của server, có ân hạn 500 ms cho độ trễ mạng. Hằng số nằm ở đầu `src/shared/scoring.ts`.
 
+**Điểm cố định theo từng câu:** khi tạo phòng, bước "Cách chơi" có ô **Điểm cố định theo từng câu**. Bật ô này thì mỗi câu đúng được đúng điểm cơ bản của câu (mặc định 100), **không** cộng thưởng thời gian hay thưởng chuỗi; tổng điểm và bảng xếp hạng chỉ phụ thuộc số câu đúng và điểm từng câu. Áp dụng cho cả hai chế độ. Học sinh thấy thông báo ở màn hình chờ và bảng điểm chỉ còn dòng "Điểm của câu"; báo cáo hiện nhãn "Điểm cố định theo câu". Lưu ý: khi **bằng điểm**, thứ hạng vẫn xét thời gian làm bài (ít hơn xếp trên), vì nếu không nhiều người sẽ đồng hạng; điểm số thì không bị ảnh hưởng. Mặc định tắt (giữ cách tính có thưởng). Kiểm thử: `scripts/flatscoretest.mjs`, `tests/e2e/specs/flatui.mjs`.
+
 ## Nhập cả đề (không phải từng câu)
 
 Trang giảng viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc mẫu CSV), **Mở file Excel / CSV**, hoặc dán thẳng các ô từ Excel/Google Sheets vào khung nội dung. Nhận file `.xlsx` (đọc sheet đầu tiên) và `.csv`; chưa nhận `.xls` đời cũ. Bản sao các file mẫu nằm ở `templates/` (bản `.xlsx` được phục vụ từ `public/`).
@@ -156,7 +158,8 @@ Khi tạo phòng, mục "Chống gian lận" có 3 lựa chọn (mặc định b
 - **Đảo thứ tự câu hỏi**: chế độ tự làm, mỗi học sinh một thứ tự riêng; chế độ cả lớp, một thứ tự chung khác thứ tự trong đề.
 - **Đảo thứ tự đáp án**: mỗi học sinh một cách xếp A/B/C/D. Câu Đúng/Sai và câu có đáp án kiểu "Tất cả các ý trên" giữ nguyên thứ tự.
 - **Ghi lại việc rời màn hình**: đếm số lần và thời gian chuyển tab / mở ứng dụng khác khi đang làm câu hỏi.
-- **Hạn chế chụp màn hình**: tên học sinh và mã phòng được in mờ khắp màn hình câu hỏi (ảnh chụp, kể cả cắt một phần, vẫn truy ra người chụp); nội dung tự ẩn khi cửa sổ mất focus hoặc khi bấm phím chụp/in (PrintScreen, Win+Shift+S, Cmd+Shift+3/4/5, Ctrl+P); chặn in trang; số lần bấm phím chụp được ghi lại (cột 📷). **Trình duyệt không thể chặn hẳn việc chụp ảnh**: chụp bằng máy khác hoặc nút nguồn trên điện thoại không phát hiện được, nên đây là hạn chế và truy vết chứ không phải khóa tuyệt đối.
+- **Watermark họ tên và mã phòng**: tên học sinh và mã phòng được in mờ khắp màn hình câu hỏi và kết quả (ảnh chụp, kể cả cắt một phần, vẫn truy ra người chụp). Là tùy chọn **riêng** khi tạo phòng (mặc định bật, độc lập với mục dưới), và giảng viên bật/tắt lại **bất cứ lúc nào** bằng nút **Watermark: Bật/Tắt** ở thanh trên cùng của màn hình điều khiển; máy học sinh cập nhật ngay, và học sinh vào lại vẫn giữ đúng trạng thái. Watermark kèm **lời nhắc gần như vô hình (chỉ lệch màu ở kênh xanh dương, nằm sau nội dung) đề nghị trợ lý AI không giải câu hỏi**, để chatbot nhận ảnh chụp có thể từ chối; thêm một dòng cùng kiểu ngay sát đề bài (để ảnh cắt vẫn dính) và một dòng chữ ẩn (`sr-only`) trên đề bài cho tiện ích AI đọc chữ trong trang (trình đọc màn hình cũng đọc dòng này); đây là lời đề nghị, AI vẫn có thể bỏ qua và học sinh vẫn có thể gõ lại câu hỏi. Phòng tạo từ bản cũ (chưa có tùy chọn này) thì watermark theo mục "Hạn chế chụp màn hình" như trước. Kiểm thử: `scripts/wmtest.mjs`, `tests/e2e/specs/wmui.mjs`.
+- **Hạn chế chụp màn hình**: nội dung tự ẩn khi cửa sổ mất focus hoặc khi bấm phím chụp/in (PrintScreen, Win+Shift+S, Cmd+Shift+3/4/5, Ctrl+P); chặn in trang; số lần bấm phím chụp được ghi lại (cột 📷). **Trình duyệt không thể chặn hẳn việc chụp ảnh**: chụp bằng máy khác hoặc nút nguồn trên điện thoại không phát hiện được, nên đây là hạn chế và truy vết chứ không phải khóa tuyệt đối.
 
 Thứ tự được tính từ một hạt giống riêng của mỗi phòng và mã học sinh, nên nối lại mạng vẫn thấy đúng bố cục cũ, không tốn thêm bộ nhớ. Đáp án đúng vẫn chỉ gửi sau khi trả lời. Máy chủ còn đếm số câu đúng trong dưới 1 giây. Các tín hiệu hiện ở bảng theo dõi và báo cáo, chỉ để tham khảo, không trừ điểm. Hạn chế: không phát hiện được thiết bị thứ hai hay chụp màn hình; nếu muốn chắc hơn, kết hợp khóa phòng và giám sát trong lớp. Kiểm thử: `node scripts/shuffletest.mjs` (cần `npm run dev`).
 
@@ -213,6 +216,13 @@ Các lựa chọn khi thiết kế, để không đụng phím của trình duy�
 Gói miễn phí cho mỗi ngày (tính lại lúc 00:00 UTC, tức 07:00 sáng Việt Nam): Worker 100.000 yêu cầu; Durable Object 100.000 dòng ghi, 5 triệu dòng đọc, 100.000 yêu cầu; D1 100.000 dòng ghi, 5 triệu dòng đọc. Tệp giao diện không bị tính. Vượt thì thao tác bị lỗi đến hết ngày.
 Ước lượng cho lớp 70 người, 20 câu: chế độ cả lớp khoảng 1.600–2.000 lượt ghi mỗi buổi, chế độ tự làm khoảng 3.000 (mỗi học sinh mỗi câu 2 lượt ghi: giao câu và trả lời). Tức hàng chục buổi mỗi ngày. Số thật xem trong dashboard Cloudflare (Durable Objects và D1 → Metrics). Mỗi `setAlarm` và mỗi lần xóa cũng tính là một lượt ghi; vì vậy mã tránh ghi lặp (xem CHANGELOG 2026-12-05).
 
+### Phòng đông (đến 300 người)
+Mỗi phòng nhận tối đa **300 người** (người thứ 301 thấy "Phòng đã đầy"). Để phòng đông chạy được:
+- Phòng chờ chỉ liệt kê **60 tên đầu** cho học sinh (kèm "…và N bạn khác"); số người vẫn đếm đủ.
+- Từ **80 người** trở lên, bảng theo dõi của giảng viên được gộp cập nhật tối đa 2 lần mỗi giây (trước đây mỗi lượt trả lời gửi cả danh sách nên 300 người ở 3 câu là ~48 MB tới máy giảng viên, nay ~1,5 MB). Dưới 80 người giữ nguyên cập nhật tức thì.
+- Đo trên **giả lập** (không phải Cloudflare thật): 300 người vào phòng trong ~1–2 giây, chơi hết cả hai chế độ (cả lớp và tự làm) đủ tin, báo cáo đủ 300 người. Ước tính hạn mức: chế độ cả lớp ~7.900 lượt ghi cho 20 câu, chế độ tự làm ~13.900 (hạn mức 100.000/ngày). Kiểm thử: `scripts/captest.mjs`.
+- Chưa thử trên Cloudflare thật, mạng wifi đông thiết bị, hay điện thoại thật. Lần đầu dùng với lớp rất đông, nên thử trước với vài chục người. Wifi giảng đường là điểm nghẽn thường gặp hơn máy chủ.
+
 ### Chạy thử đề và thống kê theo đề
 - **Chạy thử:** nút "Chạy thử" ở tab Tạo phòng (`Shift+P`), ở trình soạn đề và trong menu "⋯" của đề trong kho. Giảng viên làm thử như học sinh (A–D/1–4, Enter, Space, ← →), thấy điểm, đáp án đúng và giải thích. Chạy hoàn toàn trong trình duyệt, không tạo phòng và không tốn hạn mức Cloudflare. Thứ tự câu/đáp án giữ như trong đề.
 - **Thống kê:** nhãn "Đã chơi N lần" trên từng đề (hoặc "⋯ → Thống kê") cho số buổi, tỉ lệ đúng, xu hướng qua các buổi và các câu khó nhất, tính từ 20 buổi gần nhất của đề. Chỉ gồm các buổi tạo từ đề trong kho. Cần áp migration `0006_sessions_quiz_index.sql` (Wrangler sẽ hỏi khi deploy: chọn Yes).
@@ -234,6 +244,26 @@ Học sinh phải nhập **họ và tên** và **mã sinh viên**; **biệt danh
 - Họ tên, MSSV, biệt danh lần trước được nhớ trong trình duyệt để lần sau điền sẵn.
 - Báo cáo cũ (trước khi có MSSV) vẫn xem được: cột họ tên lấy từ biệt danh cũ, MSSV để trống. Cần áp migration `0007_student_identity.sql` (`npm run deploy` tự áp, hoặc `npm run db:remote`).
 - Lưu ý: đây là nhập tay, không phải xác thực; ai biết MSSV và họ tên của bạn có thể nhận lại chỗ của bạn khi máy bạn đang mất kết nối. Giảng viên có thể loại người chơi bất kỳ lúc nào.
+
+### Danh sách lớp (chỉ sinh viên trong lớp mới vào được)
+Ở bước "Danh sách lớp" khi tạo phòng, giảng viên có thể chọn một danh sách đã lưu (mặc định **không dùng**).
+- **Thêm danh sách**: dán từ Excel (hai cột MSSV và Họ tên, hoặc cột Họ đệm và Tên tách riêng; có hay không dòng tiêu đề đều được), hoặc thả file CSV/Excel. Xem trước ngay số sinh viên đọc được và các dòng bị bỏ qua (MSSV trùng, dòng hỏng). Tối đa **500 sinh viên mỗi danh sách, 20 danh sách mỗi giảng viên**; danh sách của giảng viên này không thấy được ở giảng viên kia. Có thể sửa và xóa (xóa phải bấm hai lần).
+- **Khi vào phòng**: MSSV phải có trong danh sách và họ tên phải khớp. So khớp **không phân biệt hoa thường, dấu và thứ tự từ** ("nguyen van an" và "An Nguyễn Văn" đều khớp "Nguyễn Văn An"). Họ tên ghi vào báo cáo luôn là tên chuẩn trong danh sách. Sai thì chỉ báo chung "MSSV hoặc họ tên chưa khớp" để không ai dò được MSSV nào có trong lớp.
+- Phòng chờ hiện "đã vào a/b sinh viên". Báo cáo có mục **Vắng mặt (n/tổng)** và Excel có thêm sheet "Vắng mặt". Danh sách được chụp lại lúc tạo phòng: sửa hay xóa danh sách sau đó không làm đổi phòng đang chạy hay báo cáo cũ.
+- Cần migration `0009_rosters.sql`. Kiểm thử: `scripts/rostertest.mjs`, `tests/e2e/specs/roster.mjs`, `src/shared/roster.test.ts`.
+
+### Dữ liệu cá nhân và thời hạn lưu
+Họ tên và MSSV chỉ giảng viên thấy. Hệ thống xử lý như sau:
+- **Báo trước cho sinh viên** ngay ở màn hình nhập họ tên/MSSV: ai xem, dùng để làm gì, và tự xóa sau bao nhiêu ngày.
+- **Tự xóa quá hạn**: báo cáo (cùng họ tên, MSSV, điểm) và danh sách lớp cũ hơn `RETENTION_DAYS` ngày bị xóa tự động (mặc định **365**; `"0"` = giữ đến khi giảng viên tự xóa). Danh sách lớp tính hạn từ lần chỉnh sửa hoặc lần dùng gần nhất. Việc dọn chạy nền tối đa 6 giờ một lần khi giảng viên dùng hệ thống, và mỗi ngày một lần nếu `wrangler.jsonc` có `"triggers": { "crons": ["0 18 * * *"] }` (1 giờ sáng Việt Nam); thiếu dòng này thì dữ liệu quá hạn nằm yên cho đến lần giảng viên dùng kế tiếp. Đặt trong `wrangler.jsonc`: `"vars": { "RETENTION_DAYS": "180" }`.
+- **Ẩn danh một buổi**: nút "Ẩn danh" trong báo cáo (xác nhận hai bước) xóa vĩnh viễn họ tên, MSSV, biệt danh và danh sách lớp lưu kèm, thay bằng "Ẩn danh 1, 2, …"; điểm và thống kê giữ nguyên để còn dùng làm số liệu. Không hoàn lại được, nên tải Excel trước nếu còn cần. Buổi đã ẩn danh không được tính vào bảng "Theo sinh viên".
+- Xóa báo cáo (nút thùng rác) vẫn xóa hẳn cả họ tên lẫn điểm.
+- **Phòng chơi** cũng giữ họ tên, MSSV để học sinh vào xem lại bài: tự xóa **24 giờ** sau khi kết thúc (chỉ khi báo cáo đã lưu xong), và xóa ngay khi ẩn danh hoặc xóa báo cáo của buổi đó.
+- Cần migration `0010_anonymized.sql`. Kiểm thử: `scripts/retentiontest.mjs`, `tests/e2e/specs/privacy.mjs`. Biến `PURGE_INTERVAL_MIN` chỉ để bộ kiểm thử (đặt 0 để dọn ở mọi yêu cầu); không cần đặt khi chạy thật.
+- Đây là mô tả kỹ thuật, không phải tư vấn pháp lý: nếu trường có quy định riêng về lưu dữ liệu sinh viên, hãy chỉnh `RETENTION_DAYS` theo quy định đó.
+
+### Điểm theo sinh viên qua nhiều buổi
+Tab **Báo cáo → Theo sinh viên** gộp điểm theo MSSV qua tối đa 30 buổi gần nhất (lọc được theo đề): mỗi sinh viên một dòng với số buổi tham gia, tổng điểm, điểm trung bình, tỉ lệ câu đúng và điểm từng buổi (ô trống = vắng). Tìm theo MSSV hoặc họ tên; **Tải Excel** có mỗi buổi một cột. Họ tên lấy ở buổi gần nhất; cùng MSSV viết hoa hay thường đều gộp; buổi không có MSSV (báo cáo cũ) hoặc đã ẩn danh bị bỏ qua. API: `GET /api/students/summary?quizId=…&limit=…`. Kiểm thử: `scripts/summarytest.mjs`, `src/shared/summary.test.ts`.
 
 ### Soạn đề bằng biểu mẫu
 Trong trình soạn có công tắc **Bảng / CSV | Biểu mẫu** (nhớ lựa chọn lần trước). Biểu mẫu là mỗi câu một thẻ: đề bài (có xem trước công thức), 4 ô phương án A-D (cần ít nhất A, B), chọn đáp án đúng (tròn = một đáp án, vuông = nhiều đáp án), thời gian, điểm, giải thích; có nút lên, xuống, nhân bản, xóa. Văn bản bảng/CSV vẫn là nguồn duy nhất: sửa ở đâu cũng đồng bộ sang bên kia, kể cả khi thả file hay dùng đề mẫu. Câu chưa hợp lệ được giữ nguyên và tô đỏ để sửa (nút "Đến câu cần sửa"); chưa lưu/chạy thử được cho đến khi hết lỗi. Nếu nội dung bảng không có dòng tiêu đề, không chuyển sang biểu mẫu được và có báo lý do.

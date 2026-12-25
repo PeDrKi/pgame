@@ -16,7 +16,7 @@ async function room(shieldOn) {
   await host.evaluate(() => [...document.querySelectorAll('input[type="radio"]')][1].click()); await sleep(200);
   const boxes = await host.evaluate(() => [...document.querySelectorAll(".checks input[type=checkbox]")].map((c) => c.checked));
   check(boxes.length === 4 && boxes.every(Boolean), "4 ô chống gian lận phải mặc định bật: " + boxes);
-  if (!shieldOn) { await host.evaluate(() => document.querySelectorAll(".checks input[type=checkbox]")[3].click()); await sleep(200); }
+  if (!shieldOn) { await host.evaluate(() => document.querySelectorAll(".checks input[type=checkbox]")[3].click()); await sleep(250); await host.evaluate(() => document.querySelector('[data-group="watermark"] input').click()); await sleep(250); } // tắt cả hạn chế chụp màn hình lẫn watermark
   await click(host, "Tạo phòng với"); await host.waitForFunction(() => /PIN\s*\d{6}/.test(document.body.innerText), { timeout: 8000 });
   const pin = (await text(host)).match(/PIN[\s|]*(\d{6})/)[1];
   const ctx = await b.createBrowserContext(); const A = await ctx.newPage(); await A.setViewport({ width: 390, height: 800 });

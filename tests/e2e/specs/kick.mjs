@@ -32,12 +32,12 @@ if (!nt.includes("rời phòng")) problems.push("Nam không thấy thông báo b
 await host.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.startsWith("Bắt đầu")).click());
 await P1.waitForFunction(() => document.body.innerText.includes("Câu 1/5"), { timeout: 8000 });
 await P1.evaluate(() => document.querySelector("button.opt").click());
-await host.waitForFunction(() => /Đã trả lời 1\/2/.test(document.body.innerText), { timeout: 6000 }).catch(() => {}); // chờ cập nhật tiến độ (máy bận thì lâu hơn 0,6 giây)
+await host.waitForFunction(() => /Đã trả lời 1\/2/.test(document.body.innerText), { timeout: 15000, polling: 250 }).catch(() => {}); // chờ cập nhật tiến độ (máy bận thì lâu hơn 0,6 giây)
 const ht2 = await text(host); console.log("host khi Lan đã trả lời:", ht2.match(/Đã trả lời \d+\/\d+/)?.[0]);
 if (!/Đã trả lời 1\/2/.test(ht2)) problems.push("tiến độ phải là 1/2");
 await host.evaluate(() => { document.querySelector("details").open = true; }); await sleep(200);
 await host.screenshot({ path: `${SP}/shots/16-host-question-roster.png` });
-await host.click('button[aria-label^="Loại Hoc Sinh Mai"]'); await sleep(1000);
+await host.click('button[aria-label^="Loại Hoc Sinh Mai"]'); await host.waitForFunction(() => /Top 5/.test(document.body.innerText), { timeout: 10000, polling: 250 }).catch(() => {});
 const ht3 = await text(host);
 console.log("host sau khi loại Mai (chưa trả lời):", /Top 5/.test(ht3) ? "đã sang màn kết quả" : "KẸT ở câu hỏi");
 if (!/Top 5/.test(ht3)) problems.push("câu không giới hạn bị kẹt sau khi loại người chưa trả lời");

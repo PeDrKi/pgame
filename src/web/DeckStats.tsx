@@ -1,3 +1,4 @@
+import { fmtDuration } from "../shared/duration";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Rich } from "./Math";
@@ -37,6 +38,7 @@ export function DeckStats({ hostKey, id, title, onClose }: { hostKey: string; id
               <div className="stat"><div className="stat-n">{d.players}</div><div className="muted">lượt người chơi</div></div>
               <div className="stat"><div className="stat-n">{d.avgPct === null ? "–" : `${d.avgPct}%`}</div><div className="muted">tỉ lệ đúng chung</div></div>
               <div className="stat"><div className="stat-n">{d.avgScore ?? "–"}</div><div className="muted">điểm trung bình</div></div>
+              <div className="stat"><div className="stat-n">{d.avgTimeMs === null ? "–" : fmtDuration(d.avgTimeMs)}</div><div className="muted">thời gian hoàn thành TB</div></div>
             </div>
             {d.lastAt ? <p className="muted small">Lần chơi gần nhất: {fmt(d.lastAt)}.</p> : null}
 

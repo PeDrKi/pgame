@@ -210,5 +210,53 @@
  {
   "name": "identitytest",
   "kind": "protocol"
+ },
+ {
+  "name": "logintest",
+  "kind": "protocol"
+ },
+ {
+  "name": "rostertest",
+  "kind": "protocol"
+ },
+ {
+  "name": "retentiontest",
+  "kind": "protocol"
+ },
+ {
+  "name": "summarytest",
+  "kind": "protocol"
+ },
+ {
+  "name": "captest",
+  "kind": "protocol"
+ },
+ {
+  "name": "wmtest",
+  "kind": "protocol"
+ },
+ {
+  "name": "flatscoretest",
+  "kind": "protocol"
+ },
+ {
+  "name": "roster",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
+  "name": "privacy",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
+  "name": "flatui",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
+ },
+ {
+  "name": "wmui",
+  "kind": "browser",
+  "pass": "Không có vấn đề"
  }
 ]

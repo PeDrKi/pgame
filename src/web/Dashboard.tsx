@@ -1,3 +1,4 @@
+import { fmtDuration } from "../shared/duration";
 import { useMemo, useState } from "react";
 import { Rich } from "./Math";
 import { personLabel, Who } from "./ui";
@@ -14,6 +15,7 @@ export interface DashRow {
   answered: number; // số câu đã trả lời
   correct: number;
   score: number;
+  timeMs: number;
   streak: number;
   away: number; // số lần rời màn hình làm bài
   awaySec: number;
@@ -41,6 +43,9 @@ const stageText = (r: DashRow, total: number) =>
 export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; onKick: (r: DashRow) => void }) {
   const { d } = props;
   const [sort, setSort] = useState<SortKey>("score");
+  // Giảng viên bật/tắt phần thống kê từng câu (ví dụ khi chiếu màn hình); nhớ lựa chọn trong trình duyệt này
+  const [showPerQ, setShowPerQ] = useState<boolean>(() => { try { return localStorage.getItem("pgame.dash.perq") !== "0"; } catch { return true; } });
+  const togglePerQ = () => { const v = !showPerQ; setShowPerQ(v); try { localStorage.setItem("pgame.dash.perq", v ? "1" : "0"); } catch { /* bỏ qua */ } };
 
   const rows = useMemo(() => {
     const r = [...d.rows];
@@ -94,7 +99,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
         </div>
         <div className="tablewrap"><table className="table dash-table">
           <thead>
-            <tr><th>Họ tên · MSSV</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Trạng thái</th><th title="Tín hiệu tham khảo: rời màn hình làm bài, trả lời đúng quá nhanh">Cảnh báo</th><th /></tr>
+            <tr><th>Họ tên · MSSV</th><th>Tiến độ</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th><th>Trạng thái</th><th title="Tín hiệu tham khảo: rời màn hình làm bài, trả lời đúng quá nhanh">Cảnh báo</th><th /></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -106,6 +111,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
                 </td>
                 <td>{r.correct}/{r.answered}</td>
                 <td>{r.score}</td>
+                <td>{fmtDuration(r.timeMs)}</td>
                 <td className="muted">{r.connected || r.stage === "done" ? stageText(r, d.total) : `${stageText(r, d.total)} (mất kết nối)`}</td>
                 <td>
                   {r.away ? <span className="flag" title={`Rời màn hình làm bài ${r.away} lần, tổng ${r.awaySec} giây`}>⚠ rời {r.away}</span> : null}
@@ -121,7 +127,11 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
       </div>
 
       <div className="card" style={{ display: "grid", gap: 8 }}>
-        <h3>Theo từng câu</h3>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <h3 id="perq-h" style={{ margin: 0 }}>Theo từng câu</h3>
+          <button className="btn sm" aria-expanded={showPerQ} aria-controls="perq-body" onClick={() => togglePerQ()}>{showPerQ ? "Ẩn" : "Hiện"} thống kê từng câu</button>
+        </div>
+        {!showPerQ ? <p className="muted small" id="perq-body">Đang ẩn thống kê từng câu (ví dụ khi chiếu màn hình cho cả lớp). Bấm "Hiện" để xem lại; báo cáo sau buổi vẫn đầy đủ.</p> : <div id="perq-body" style={{ display: "grid", gap: 8 }}>
         {hardest ? <p>Câu cả lớp hay sai nhất hiện giờ: <strong>câu {hardest.i + 1}</strong> (chỉ {hardest.pct}% đúng).</p> : null}
         <ol className="qreport">
           {d.perQ.map((q, i) => {
@@ -135,6 +145,7 @@ export function Dashboard(props: { d: Dash; prompts: string[]; online: boolean; 
             );
           })}
         </ol>
+        </div>}
       </div>
     </>
   );

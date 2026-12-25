@@ -2,10 +2,10 @@
 import { fold } from "./text";
 
 /** Một dòng người chơi như lưu trong D1: answers[i] là null (không trả lời) hoặc {c: 1|0, ms: số mili giây}. */
-export interface PlayerRow { score: number; answers: ({ c?: number; ms?: number } | null)[] }
+export interface PlayerRow { score: number; timeMs?: number; answers: ({ c?: number; ms?: number } | null)[] }
 
 export interface QStat { prompt: string; players: number; answered: number; correct: number; ms: number }
-export interface SessionStat { id: string; finishedAt: number; players: number; played: number; avgScore: number; questions: QStat[] }
+export interface SessionStat { id: string; finishedAt: number; players: number; played: number; avgScore: number; avgTimeMs: number; questions: QStat[] }
 
 /** Tính thống kê một buổi từ đề lưu lúc chơi (snapshot) và các dòng người chơi. Câu chưa chơi (buổi kết thúc sớm) không tính. */
 export function sessionStat(meta: { id: string; finishedAt: number; played: number }, prompts: string[], rows: PlayerRow[]): SessionStat {
@@ -23,7 +23,8 @@ export function sessionStat(meta: { id: string; finishedAt: number; played: numb
     questions.push({ prompt: prompts[i], players: rows.length, answered, correct, ms });
   }
   const avgScore = rows.length ? Math.round(rows.reduce((s, p) => s + (Number(p.score) || 0), 0) / rows.length) : 0;
-  return { id: meta.id, finishedAt: meta.finishedAt, players: rows.length, played, avgScore, questions };
+  const avgTimeMs = rows.length ? rows.reduce((s, p) => s + (Number(p.timeMs) || 0), 0) / rows.length : 0;
+  return { id: meta.id, finishedAt: meta.finishedAt, players: rows.length, played, avgScore, avgTimeMs, questions };
 }
 
 export interface DeckQuestionStat { prompt: string; attempts: number; correct: number; pct: number; sessions: number; avgSec: number | null }
@@ -32,6 +33,7 @@ export interface DeckStats {
   players: number; // tổng lượt người chơi qua các buổi
   avgPct: number | null; // tỉ lệ đúng chung (câu không trả lời tính là chưa đúng); null nếu chưa có dữ liệu
   avgScore: number | null;
+  avgTimeMs: number | null; // thời gian hoàn thành trung bình mỗi người
   lastAt: number | null;
   trend: { id: string; at: number; players: number; pct: number | null }[]; // cũ → mới
   questions: DeckQuestionStat[]; // khó nhất (tỉ lệ đúng thấp nhất) trước
@@ -46,7 +48,7 @@ const pct = (n: number, d: number) => (d > 0 ? Math.round((1000 * n) / d) / 10 :
 export function aggregateDeck(sessions: SessionStat[]): DeckStats {
   const sorted = [...sessions].sort((a, b) => a.finishedAt - b.finishedAt);
   const byQ = new Map<string, { prompt: string; attempts: number; correct: number; sessions: number; ms: number; answered: number; at: number }>();
-  let players = 0, correctAll = 0, attemptsAll = 0, scoreSum = 0;
+  let players = 0, correctAll = 0, attemptsAll = 0, scoreSum = 0, timeSum = 0;
   const trend: DeckStats["trend"] = [];
   for (const s of sorted) {
     let c = 0, n = 0;
@@ -58,7 +60,7 @@ export function aggregateDeck(sessions: SessionStat[]): DeckStats {
       cur.prompt = q.prompt; // giữ cách viết của lần chơi gần nhất
       byQ.set(key, cur);
     }
-    players += s.players; correctAll += c; attemptsAll += n; scoreSum += s.avgScore * s.players;
+    players += s.players; correctAll += c; attemptsAll += n; scoreSum += s.avgScore * s.players; timeSum += s.avgTimeMs * s.players;
     trend.push({ id: s.id, at: s.finishedAt, players: s.players, pct: pct(c, n) });
   }
   const questions = [...byQ.values()]
@@ -70,6 +72,7 @@ export function aggregateDeck(sessions: SessionStat[]): DeckStats {
     players,
     avgPct: pct(correctAll, attemptsAll),
     avgScore: players ? Math.round(scoreSum / players) : null,
+    avgTimeMs: players ? Math.round(timeSum / players) : null,
     lastAt: sorted.length ? sorted[sorted.length - 1].finishedAt : null,
     trend,
     questions,

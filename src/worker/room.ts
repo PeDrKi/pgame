@@ -13,8 +13,10 @@ import {
 } from "../shared/scoring";
 import { cleanAlias, cleanName, cleanSid, displayName, nameKey } from "../shared/identity";
 import { fold } from "../shared/text";
+import { matchRoster, rosterToMap, type RosterStudent } from "../shared/roster";
 import { optionsFor, permutation, shuffled } from "../shared/shuffle";
 import { ownerOf } from "./teachers";
+import { maxFromEnv, recordFail, retryAfter, type Attempt } from "../shared/ratelimit";
 import { validateQuiz, type QuizQuestion } from "../shared/quiz";
 import type { Env } from "./index";
 
@@ -92,6 +94,7 @@ interface RoomState {
   shuffleQ?: boolean; // đảo thứ tự câu hỏi (cả lớp cùng làm: một thứ tự chung cho cả phòng; tự làm: mỗi học sinh một thứ tự)
   shuffleO?: boolean; // đảo thứ tự đáp án riêng cho từng học sinh
   track?: boolean; // ghi lại việc rời màn hình làm bài
+  watermark?: boolean; // in tên + mã phòng mờ lên màn hình câu hỏi của học sinh; giảng viên bật/tắt được cả khi đang chơi (chưa đặt: theo shield như bản cũ)
   shield?: boolean; // hạn chế chụp màn hình: watermark tên, ẩn nội dung khi mất focus, bắt phím chụp ảnh
   reveal?: "now" | "end" | "never"; // chế độ tự làm: khi nào học sinh thấy đáp án đúng và điểm (ngay sau khi chọn / sau khi làm xong / không bao giờ)
   autoNext?: number; // chế độ tự làm: tự chuyển câu sau N giây kể từ khi có kết quả (0 = tắt, 1–10)
@@ -101,7 +104,13 @@ interface RoomState {
 
 type Attachment = { role: "anon" } | { role: "host" } | { role: "player"; playerId: string; at?: number }; // at: lần cuối nhận được tín hiệu từ máy khách này (để ước lượng lúc mất mạng khi chưa kịp có "ping")
 
-const MAX_PLAYERS = 80;
+/** Watermark đang bật? Phòng cũ chưa có trường này thì theo shield như trước. */
+const wmOn = (s: { watermark?: boolean; shield?: boolean }): boolean => s.watermark ?? !!s.shield;
+const MAX_PLAYERS = 300;
+const ROOM_KEEP_MS = 24 * 3600 * 1000; // phòng đã kết thúc (có họ tên, MSSV) tự xóa sau ngần này; học sinh vẫn kịp xem lại bài
+const ROSTER_BIG_ROOM = 80; // từ ngần này người trở lên, bảng theo dõi của giảng viên được gộp cập nhật (mỗi tin gửi cả danh sách nên gửi theo từng lượt trả lời sẽ tăng theo bình phương)
+const ROSTER_MIN_GAP_MS = 500;
+const LOBBY_NAMES_MAX = 60; // phòng chờ chỉ liệt kê tối đa ngần này tên cho học sinh (còn lại hiện qua tổng số), để phòng đông không phải gửi hàng trăm tên cho hàng trăm máy mỗi giây
 const MAX_MSG_BYTES = 4096;
 const MAX_MSGS_PER_SEC = 20; // quá mức này thì bỏ qua tin (không ngắt kết nối, để học sinh mạng chập chờn gửi lại dồn dập không bị văng)
 const ABUSE_MSGS_PER_SEC = 200; // quá mức rất cao mới ngắt kết nối
@@ -133,9 +142,15 @@ export class Room extends DurableObject<Env> {
   private answers = new Map<string, AnswerRec>(); // đáp án của câu hiện tại, theo playerId
   private rate = new WeakMap<WebSocket, { sec: number; n: number }>();
   private lobbyDirty = false;
+  private rosterAt = 0;
+  private rosterTimer: ReturnType<typeof setTimeout> | null = null;
   private legacyAns: string[] = []; // khóa `ans:<id>` của bản cũ cần xóa một lần
   private selfAns = new Map<string, (AnswerRec | null)[]>(); // chế độ tự làm: đáp án của từng người, theo số thứ tự câu TRONG ĐỀ (không phải thứ tự người đó làm)
   private ord = new Map<string, number[]>(); // chế độ tự làm + đảo câu: thứ tự câu của từng người (tính lại từ hạt giống nên không cần lưu)
+
+  private roster: { id: string; name: string; students: RosterStudent[] } | null = null; // danh sách lớp (nếu giảng viên chọn): chỉ sinh viên trong danh sách mới vào được
+  private rosterMap: Map<string, string> | null = null;
+  private hostFails: Attempt | null = null; // đếm lần nhập sai mã giảng viên qua WebSocket của phòng này
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -145,6 +160,8 @@ export class Room extends DurableObject<Env> {
     // Hibernation có thể xóa bộ nhớ: nạp lại trạng thái từ storage
     ctx.blockConcurrencyWhile(async () => {
       this.s = (await ctx.storage.get<RoomState>("state")) ?? null;
+      this.roster = (await ctx.storage.get<{ id: string; name: string; students: RosterStudent[] }>("roster")) ?? null; // lưu riêng, không làm phình "state"
+      this.rosterMap = this.roster ? rosterToMap(this.roster.students) : null;
       // Đáp án câu hiện tại: gộp một dòng (mỗi lượt trả lời chỉ tốn 1 lượt ghi). Bản cũ lưu mỗi người một dòng `ans:<id>`: vẫn nạp được.
       const blob = await ctx.storage.get<Record<string, AnswerRec>>("ans");
       if (blob) for (const [id, r] of Object.entries(blob)) this.answers.set(id, r);
@@ -177,7 +194,7 @@ export class Room extends DurableObject<Env> {
 
     if (url.pathname === "/init" && req.method === "POST") {
       if (this.s && this.s.status !== "finished") return new Response("pin in use", { status: 409 });
-      const body = (await req.json()) as { quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number; shield?: boolean; reveal?: string }; meta?: RoomMeta };
+      const body = (await req.json()) as { roster?: { id: string; name: string; students: RosterStudent[] } | null; quiz?: unknown; settings?: { timeBonus?: boolean; streakBonus?: boolean; mode?: string; shuffleQuestions?: boolean; shuffleOptions?: boolean; trackAway?: boolean; autoNext?: number; shield?: boolean; watermark?: boolean; reveal?: string }; meta?: RoomMeta };
       let quiz = validateQuiz(body.quiz);
       if (!quiz) return new Response("invalid quiz", { status: 400 });
       const mode = body.settings?.mode === "self" ? "self" : "live";
@@ -185,7 +202,12 @@ export class Room extends DurableObject<Env> {
       const shuffleQ = body.settings?.shuffleQuestions === true;
       // Cả lớp cùng làm: đảo một lần cho cả phòng (mọi người, kể cả giảng viên, cùng thấy một thứ tự). Tự làm: đảo riêng từng học sinh khi giao câu.
       if (shuffleQ && mode === "live") quiz = shuffled(quiz, `${seed}|quiz`);
+      await this.ctx.storage.deleteAlarm(); // lịch tự xóa của buổi cũ dùng cùng PIN
       await this.ctx.storage.deleteAll();
+      const ro = body.roster && Array.isArray(body.roster.students) && body.roster.students.length ? body.roster : null;
+      this.roster = ro;
+      this.rosterMap = ro ? rosterToMap(ro.students) : null;
+      if (ro) await this.ctx.storage.put("roster", ro);
       this.answers.clear();
       this.selfAns.clear();
       this.ord.clear();
@@ -196,6 +218,7 @@ export class Room extends DurableObject<Env> {
         shuffleO: body.settings?.shuffleOptions === true,
         track: body.settings?.trackAway === true,
         shield: body.settings?.shield === true,
+        watermark: typeof body.settings?.watermark === "boolean" ? body.settings.watermark : body.settings?.shield === true,
         autoNext: mode === "self" ? Math.min(10, Math.max(0, Math.round(Number(body.settings?.autoNext) || 0))) : 0,
         reveal: mode === "self" && (body.settings?.reveal === "end" || body.settings?.reveal === "never") ? body.settings.reveal : "now",
         seed,
@@ -210,6 +233,12 @@ export class Room extends DurableObject<Env> {
         players: {},
       };
       await this.save();
+      return new Response("ok");
+    }
+
+    // Giảng viên ẩn danh hoặc xóa báo cáo: xóa luôn bản trong phòng (chỉ gọi được từ Worker). PIN có thể đã sang buổi khác nên phải khớp sessionId.
+    if (url.pathname === "/forget" && req.method === "POST") {
+      if (this.s?.status === "finished" && this.s.meta?.sessionId === (await req.text())) await this.wipe();
       return new Response("ok");
     }
 
@@ -280,8 +309,16 @@ export class Room extends DurableObject<Env> {
     const s = this.s!;
     if (msg.type === "hostAuth") {
       // Chỉ giảng viên tạo phòng mới điều khiển được phòng đó (giảng viên kia nhập đúng mã của mình vẫn bị từ chối)
+      // Chống dò mã gốc: chỉ áp cho mã gốc (công cụ dòng lệnh). Phiên "v1." có chữ ký không đoán được, nên giảng viên đang dùng trình duyệt
+      // không bao giờ bị khóa ra khỏi phòng của mình dù học sinh (biết PIN) cố tình gửi mã sai.
+      const now = Math.floor(Date.now() / 1000);
+      const raw = typeof msg.key === "string" && !msg.key.startsWith("v1.");
+      if (raw && retryAfter(this.hostFails, now) > 0) return void ws.close(1008, "too_many_attempts");
       const who = await ownerOf(this.env, msg.key);
-      if (!who || who !== (s.meta?.ownerId ?? "teacher")) return void ws.close(1008, "unauthorized");
+      if (!who || who !== (s.meta?.ownerId ?? "teacher")) {
+        if (raw) this.hostFails = recordFail(this.hostFails, now, maxFromEnv(this.env.LOGIN_MAX_FAILS));
+        return void ws.close(1008, "unauthorized");
+      }
       ws.serializeAttachment({ role: "host" } satisfies Attachment);
       safeSend(ws, 
         JSON.stringify({
@@ -310,12 +347,20 @@ export class Room extends DurableObject<Env> {
       if (existing) return this.resume(ws, existing);
 
       // Họ tên thật và MSSV bắt buộc; biệt danh tùy chọn (nếu có thì dùng làm tên hiển thị công khai)
-      const name = cleanName(msg.name);
+      const name0 = cleanName(msg.name);
       const sid = cleanSid(msg.sid);
       const alias = cleanAlias(msg.nickname);
-      if (!name) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_name" }));
+      if (!name0) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_name" }));
       if (!sid) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_sid" }));
       if (alias === null) return void safeSend(ws, JSON.stringify({ type: "error", code: "bad_nickname" }));
+      // Có danh sách lớp: MSSV phải có trong danh sách và họ tên phải khớp (không phân biệt dấu/hoa thường/thứ tự từ).
+      // Dùng chung một mã lỗi cho cả hai trường hợp để người ngoài không dò được MSSV nào có trong lớp.
+      let name = name0;
+      if (this.rosterMap) {
+        const canon = matchRoster(this.rosterMap, sid, name0);
+        if (!canon) return void safeSend(ws, JSON.stringify({ type: "error", code: "roster_mismatch" }));
+        name = canon; // ghi họ tên đúng như trong danh sách lớp
+      }
       const players = this.activePlayers(); // người đã bị loại không chiếm tên, MSSV hay chỗ
 
       // Một MSSV một người chơi. Người cũ đã mất kết nối (đổi máy, hết pin) được nhận lại bằng MSSV + đúng họ tên, kể cả khi phòng đã bắt đầu.
@@ -352,7 +397,7 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment({ role: "player", playerId: p.id, at: Date.now() } satisfies Attachment);
       await this.save();
       if (s.mode === "self") await this.savePlayer(p);
-      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, name, sid, track: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, showAns: s.reveal ?? "now", count: players.length + 1, names: this.lobbyNames() }));
+      safeSend(ws, JSON.stringify({ type: "joined", playerId: p.id, nickname: nick, name, sid, track: !!s.track, shield: !!s.shield, watermark: wmOn(s), autoNext: s.autoNext ?? 0, showAns: s.reveal ?? "now", flat: !s.timeBonus && !s.streakBonus, count: players.length + 1, names: this.lobbyNames() }));
       if (s.mode === "self" && s.status === "running") await this.issue(p, 0); // vào muộn: được giao câu 1 ngay
       this.rosterChanged();
       return;
@@ -462,6 +507,11 @@ export class Room extends DurableObject<Env> {
       case "end":
         if (s.status !== "finished") await this.finish();
         break;
+      case "watermark":
+        s.watermark = !!msg.on;
+        await this.save();
+        this.broadcast({ type: "watermark", on: s.watermark }); // học sinh và mọi cửa sổ giảng viên đang mở đều cập nhật ngay
+        break;
       case "lock":
         s.locked = !!msg.locked;
         await this.save();
@@ -540,7 +590,7 @@ export class Room extends DurableObject<Env> {
     // ack không tiết lộ đúng/sai
     safeSend(ws, JSON.stringify({ type: "ack", pos: s.pos }));
 
-    this.sendRoster(); // host thấy "đã trả lời x/N"
+    this.sendRosterSoon(); // host thấy "đã trả lời x/N"
     // Nếu mọi người đang kết nối đều đã trả lời thì lộ đáp án sớm
     await this.maybeRevealEarly();
   }
@@ -623,7 +673,7 @@ export class Room extends DurableObject<Env> {
     const rankOf = new Map(ranked.map((p, i) => [p.id, i + 1]));
     const base = { type: "reveal", pos: s.pos, correct: q.correct, explanation: q.explanation ?? null, count: ranked.length };
     return {
-      forHost: { ...base, stats, top5: ranked.slice(0, 5).map((p) => ({ nick: p.nick, score: p.score })) },
+      forHost: { ...base, stats, top5: ranked.slice(0, 5).map((p) => ({ nick: p.nick, score: p.score, timeMs: p.timeMs ?? 0 })) },
       forPlayers: { ...base, stats: {} as Record<string, number> },
       resultFor: (p: PlayerState) => {
         const rec = this.answers.get(p.id);
@@ -644,11 +694,23 @@ export class Room extends DurableObject<Env> {
   }
 
   private podium() {
-    return this.ranking().slice(0, 3).map((p) => ({ nick: p.nick, score: p.score }));
+    return this.ranking().slice(0, 3).map((p) => ({ nick: p.nick, score: p.score, timeMs: p.timeMs ?? 0 }));
   }
 
   private async finish(): Promise<void> {
     const s = this.s!;
+    // Kết thúc sớm: câu chưa xong cũng tính đủ thời gian giới hạn, để người bỏ dở không đứng trên người làm đủ khi bằng điểm
+    if (s.mode === "self" && s.status === "running") {
+      for (const p of this.activePlayers()) {
+        if (p.done) continue;
+        const from = this.completed(p);
+        for (let i = from; i < s.quiz.length; i++) p.timeMs = (p.timeMs ?? 0) + (this.limitMs(this.qi(p, i)) ?? 0);
+        await this.savePlayer(p);
+      }
+    } else if (s.status === "question") {
+      const lim = (s.quiz[s.pos].timeLimitSec ?? 0) * 1000;
+      for (const p of this.activePlayers()) if (!this.answers.has(p.id)) p.timeMs = (p.timeMs ?? 0) + lim;
+    }
     s.status = "finished";
     await this.logAnswers(); // câu đang chơi dở khi bấm "Kết thúc" cũng được ghi
     await this.save();
@@ -663,12 +725,31 @@ export class Room extends DurableObject<Env> {
         else if (a.role === "player") {
           const i = ranked.findIndex((x) => x.id === a.playerId);
           // Mỗi người nhận thêm hạng và điểm của riêng mình (chế độ tự làm: học sinh đang làm dở cũng thấy kết quả cuối)
-          safeSend(ws, JSON.stringify({ type: "final", podium, count, rank: i >= 0 ? i + 1 : null, score: i >= 0 ? ranked[i].score : 0 }));
+          safeSend(ws, JSON.stringify({ type: "final", podium, count, rank: i >= 0 ? i + 1 : null, score: i >= 0 ? ranked[i].score : 0, timeMs: i >= 0 ? ranked[i].timeMs ?? 0 : 0 }));
         }
       }
     }
     // Ghi báo cáo sau khi đã báo kết quả cho mọi người: D1 chậm hay lỗi cũng không làm chậm lớp học
-    if (!(await this.persistReport())) await this.scheduleReportRetry();
+    await this.saveReport();
+  }
+
+  /** Ghi báo cáo; ghi được rồi mới hẹn giờ xóa phòng, để báo cáo chưa lưu không bị mất theo. */
+  private async saveReport(): Promise<void> {
+    if (await this.persistReport()) await this.ctx.storage.setAlarm(Date.now() + ROOM_KEEP_MS);
+    else await this.scheduleReportRetry();
+  }
+
+  /** Xóa mọi dữ liệu của phòng (họ tên, MSSV, đáp án, danh sách lớp). Sau đó PIN này như chưa từng có phòng. */
+  private async wipe(): Promise<void> {
+    this.s = null;
+    this.roster = null;
+    this.rosterMap = null;
+    this.answers.clear();
+    this.selfAns.clear();
+    this.ord.clear();
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    for (const ws of this.ctx.getWebSockets()) ws.close(1000, "room closed");
   }
 
   private async logAnswers(): Promise<void> {
@@ -700,9 +781,9 @@ export class Room extends DurableObject<Env> {
         db.prepare("DELETE FROM sessions WHERE id = ?").bind(m.sessionId),
         db
           .prepare(
-            "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO sessions (id, owner_id, quiz_id, title, pin, settings, quiz_snapshot, question_count, played_count, player_count, created_at, started_at, finished_at, roster_name, roster_snapshot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
-          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, reveal: s.reveal ?? "now" }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now),
+          .bind(m.sessionId, m.ownerId ?? "teacher", m.quizId, m.title, m.pin, JSON.stringify({ watermark: wmOn(s), timeBonus: s.timeBonus, streakBonus: s.streakBonus, mode: s.mode ?? "live", shuffleQuestions: !!s.shuffleQ, shuffleOptions: !!s.shuffleO, trackAway: !!s.track, shield: !!s.shield, autoNext: s.autoNext ?? 0, reveal: s.reveal ?? "now" }), JSON.stringify(s.quiz), s.quiz.length, played, ranked.length, m.createdAt, s.firstStartedAt ?? null, now, this.roster?.name ?? "", this.roster ? JSON.stringify(this.roster.students) : ""),
       ];
       // Nhiều người chơi trong một lệnh
       const rows = ranked.map((p, i) => {
@@ -748,8 +829,7 @@ export class Room extends DurableObject<Env> {
     const s = this.s;
     if (!s) return;
     if (s.status === "finished") {
-      if (!s.reportSaved && !(await this.persistReport())) await this.scheduleReportRetry();
-      return;
+      return s.reportSaved ? this.wipe() : this.saveReport();
     }
     if (s.status === "question") return this.reveal();
     if (s.status === "running") return this.sendDash(); // tự làm: báo thức chỉ để gộp cập nhật bảng theo dõi (mỗi giây một lần)
@@ -783,16 +863,29 @@ export class Room extends DurableObject<Env> {
       total: players.filter((p) => p.connected).length,
     });
     if (target) return void safeSend(target, text);
+    this.rosterAt = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       if ((ws.deserializeAttachment() as Attachment).role === "host") safeSend(ws, text);
     }
+  }
+
+  /**
+   * Như sendRoster nhưng phòng đông (từ ROSTER_BIG_ROOM người) thì gửi tối đa 2 lần mỗi giây, lần cuối luôn được gửi bù.
+   * Phòng nhỏ giữ nguyên: gửi ngay mỗi lần (cập nhật tức thì "đã trả lời x/N").
+   */
+  private sendRosterSoon(): void {
+    if (!this.s) return;
+    const wait = this.activePlayers().length < ROSTER_BIG_ROOM ? 0 : ROSTER_MIN_GAP_MS - (Date.now() - this.rosterAt);
+    if (wait <= 0 && !this.rosterTimer) return this.sendRoster();
+    if (this.rosterTimer) return;
+    this.rosterTimer = setTimeout(() => { this.rosterTimer = null; this.sendRoster(); }, Math.max(0, wait));
   }
 
   /** Người chơi vào/ra/bị loại: ở phòng chờ gộp mỗi giây một lần, các giai đoạn khác gửi ngay. */
   private rosterChanged(): void {
     if (this.s?.status === "lobby") this.markLobbyDirty();
     else if (this.s?.status === "running") this.markDashDirty();
-    else this.sendRoster();
+    else this.sendRosterSoon();
   }
 
   /** Lộ đáp án sớm khi mọi người còn kết nối đều đã trả lời (có ít nhất một người). */
@@ -804,7 +897,7 @@ export class Room extends DurableObject<Env> {
 
   /** Tên những người đang trong phòng (theo thứ tự vào) để học sinh thấy ai cùng chờ ở sảnh. Chỉ gửi tên, không gửi mã người chơi. */
   private lobbyNames(): string[] {
-    return this.activePlayers().slice(0, MAX_PLAYERS).map((p) => p.nick);
+    return this.activePlayers().slice(0, LOBBY_NAMES_MAX).map((p) => p.nick);
   }
 
   private activePlayers(): PlayerState[] {
@@ -887,13 +980,16 @@ export class Room extends DurableObject<Env> {
       locked: s.locked,
       track: !!s.track,
       shield: !!s.shield,
+      watermark: wmOn(s),
       autoNext: s.autoNext ?? 0,
+      flat: !s.timeBonus && !s.streakBonus, // điểm cố định: mỗi câu đúng chỉ được điểm cơ bản của câu
       showAns: s.reveal ?? "now", // (không đặt tên "reveal": trùng với dữ liệu hiện đáp án trong tin hostReady/rejoined)
       shuffleQ: !!s.shuffleQ,
       shuffleO: !!s.shuffleO,
       pos: s.pos,
       total: s.quiz.length,
       count: this.activePlayers().length,
+      roster: this.roster ? { name: this.roster.name, total: this.roster.students.length } : null,
       mode: s.mode ?? "live",
     };
   }
@@ -906,6 +1002,7 @@ export class Room extends DurableObject<Env> {
     return {
       ...this.publicState(),
       score: p.score,
+      timeMs: p.timeMs ?? 0,
       streak: p.streak,
       rank: ranked.findIndex((x) => x.id === p.id) + 1,
       answered: this.answers.has(p.id),
@@ -938,7 +1035,7 @@ export class Room extends DurableObject<Env> {
     // Chỉ là tín hiệu tham khảo: không ghi storage ngay (mỗi lần chuyển tab sẽ tốn một lượt ghi, 70 người nhân lên rất nhanh).
     // Giá trị nằm trong bộ nhớ và được ghi cùng lượt lưu kế tiếp (trả lời/giao câu/hiện đáp án).
     if (s.mode === "self") this.markDashDirty();
-    else this.sendRoster();
+    else this.sendRosterSoon();
   }
 
   /** Máy học sinh báo vừa bấm phím chụp màn hình / in trang khi đang xem câu hỏi. Chỉ ghi nhận, không trừ điểm. */
@@ -951,7 +1048,7 @@ export class Room extends DurableObject<Env> {
     if ((p.shots ?? 0) >= 99) return;
     p.shots = (p.shots ?? 0) + 1;
     if (s.mode === "self") this.markDashDirty();
-    else this.sendRoster();
+    else this.sendRosterSoon();
   }
 
   // =====================================================================
@@ -1081,6 +1178,7 @@ export class Room extends DurableObject<Env> {
     return {
       type: "done",
       score: p.score,
+      timeMs: p.timeMs ?? 0,
       rank: ranked.findIndex((x) => x.id === p.id) + 1 || null,
       correct: a.filter((r) => r?.correct).length,
       total: this.s!.quiz.length,
@@ -1092,7 +1190,7 @@ export class Room extends DurableObject<Env> {
     const s = this.s!;
     const ranked = this.ranking();
     const mask = this.hidesAnswers() && !p.done && s.status === "running"; // chưa được xem điểm/hạng: không gửi
-    const base = { ...this.publicState(), score: mask ? 0 : p.score, streak: mask ? 0 : p.streak, rank: mask ? 0 : ranked.findIndex((x) => x.id === p.id) + 1, answered: false, podium: s.status === "finished" ? this.podium() : null };
+    const base = { ...this.publicState(), score: mask ? 0 : p.score, timeMs: mask ? 0 : p.timeMs ?? 0, streak: mask ? 0 : p.streak, rank: mask ? 0 : ranked.findIndex((x) => x.id === p.id) + 1, answered: false, podium: s.status === "finished" ? this.podium() : null };
     if (s.status !== "running") return { ...base, question: null, reveal: null, result: null, stage: s.status === "finished" ? "finished" : "waiting" };
     if (p.done) return { ...base, question: null, reveal: null, result: null, stage: "done", done: this.selfDone(p) };
     const i = p.pq ?? -1;
@@ -1246,7 +1344,7 @@ export class Room extends DurableObject<Env> {
       });
       const i = p.pq ?? -1;
       const stage = p.done ? "done" : i < 0 ? "waiting" : this.settled(p) ? "review" : "answering";
-      return { id: p.id, nick: p.nick, name: p.name ?? p.nick, sid: p.sid ?? "", alias: p.alias ?? "", connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0, shots: p.shots ?? 0, offN: p.offN ?? 0, offSec: Math.round((p.offMs ?? 0) / 1000) };
+      return { id: p.id, nick: p.nick, name: p.name ?? p.nick, sid: p.sid ?? "", alias: p.alias ?? "", connected: online.has(p.id), q: i, completed: this.completed(p), answered: nAns, correct: nOk, score: p.score, timeMs: p.timeMs ?? 0, streak: p.streak, stage, away: p.awayN ?? 0, awaySec: Math.round((p.awayMs ?? 0) / 1000), fast: p.fast ?? 0, shots: p.shots ?? 0, offN: p.offN ?? 0, offSec: Math.round((p.offMs ?? 0) / 1000) };
     });
     return { type: "dash", total, rows, perQ, finished: rows.filter((r) => r.stage === "done").length, count: rows.length, connected: rows.filter((r) => r.connected).length };
   }

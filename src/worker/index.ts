@@ -1,8 +1,12 @@
+import { summarizeStudents } from "../shared/summary";
 import { Room } from "./room";
 import { ownerOf, signSession, teacherOf } from "./teachers";
+import { guardClear, guardFail, guardKey, guardWait } from "./loginGuard";
 import { validateQuiz } from "../shared/quiz";
 import { cleanTags, fold, quizSearchText } from "../shared/text";
 import { aggregateDeck, sessionStat, type PlayerRow } from "../shared/stats";
+import { ROSTER_MAX_PER_OWNER, ROSTER_MAX_STUDENTS, ROSTER_NAME_MAX, absentStudents, type RosterStudent } from "../shared/roster";
+import { cleanName, cleanSid } from "../shared/identity";
 import { DAILY_ROWS_LIMIT, estimateRows, levelOf, nextReset, pctOf, utcDayStart } from "../shared/usage";
 export { Room };
 
@@ -11,6 +15,9 @@ export interface Env {
   DB?: D1Database; // kho bộ đề + báo cáo; thiếu thì vẫn chơi được nhưng không lưu
   HOST_SECRET?: string; // mã giảng viên 1 (TẠM THỜI; sẽ thay bằng đăng nhập Google)
   HOST_SECRET_2?: string; // mã giảng viên 2 (tùy chọn). Tối đa 2 giảng viên
+  RETENTION_DAYS?: string; // số ngày giữ báo cáo (họ tên, MSSV) và danh sách lớp; quá hạn tự xóa. Mặc định 365; "0" = giữ đến khi giảng viên xóa
+  PURGE_INTERVAL_MIN?: string; // chu kỳ dọn dữ liệu quá hạn (phút, mặc định 360); chỉ đặt 0 trong bộ kiểm thử
+  LOGIN_MAX_FAILS?: string; // số lần nhập sai mã giảng viên trước khi khóa 15 phút (mặc định 8)
 }
 
 function json(data: unknown, status = 200): Response {
@@ -19,6 +26,8 @@ function json(data: unknown, status = 200): Response {
     headers: { "content-type": "application/json" },
   });
 }
+
+const tooMany = (wait: number) => new Response(JSON.stringify({ error: "too_many_attempts", retryAfter: wait }), { status: 429, headers: { "content-type": "application/json", "retry-after": String(wait) } });
 
 function randomPin(): string {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
@@ -33,26 +42,76 @@ const cleanTitle = (t: unknown, fallback: string) => {
 /** Danh mục (môn học): chuỗi rỗng là hợp lệ (= chưa phân loại); không phải chuỗi thì trả null. */
 const cleanCategory = (c: unknown): string | null => (typeof c === "string" ? c.trim().replace(/\s+/g, " ").slice(0, 40) : null);
 
+/** Số ngày giữ dữ liệu cá nhân (báo cáo, danh sách lớp). 0 = không tự xóa. */
+export function retentionDays(env: { RETENTION_DAYS?: string }): number {
+  const raw = env.RETENTION_DAYS;
+  if (raw === undefined || raw === "") return 365;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= 3650 ? n : 365;
+}
+
+let lastPurge = 0;
+/** Xóa báo cáo và danh sách lớp quá hạn lưu. Chạy tối đa 6 giờ một lần mỗi tiến trình, khi giảng viên dùng hệ thống (không cần lịch chạy riêng). */
+async function purgeExpired(env: Env): Promise<void> {
+  const days = retentionDays(env);
+  const every = env.PURGE_INTERVAL_MIN !== undefined && /^\d+$/.test(env.PURGE_INTERVAL_MIN) ? Number(env.PURGE_INTERVAL_MIN) : 360;
+  if (!env.DB || days === 0 || Date.now() - lastPurge < every * 60 * 1000) return;
+  lastPurge = Date.now();
+  const cutoff = Date.now() - days * 24 * 3600 * 1000;
+  try {
+    await env.DB.prepare("DELETE FROM sessions WHERE finished_at < ?").bind(cutoff).run(); // người chơi xóa theo (ON DELETE CASCADE)
+    await env.DB.prepare("DELETE FROM rosters WHERE updated_at < ?").bind(cutoff).run();
+  } catch { /* chưa có bảng hoặc lỗi tạm: lần sau thử lại */ }
+}
+
+/** Kiểm tra lại danh sách lớp phía máy chủ (không tin giao diện): tên, từng MSSV/họ tên, trùng MSSV, số lượng. */
+function cleanRoster(nameRaw: unknown, studentsRaw: unknown): { name: string; students: RosterStudent[] } | { error: string } {
+  const name = typeof nameRaw === "string" ? nameRaw.trim().replace(/\s+/g, " ").slice(0, ROSTER_NAME_MAX) : "";
+  if (!name) return { error: "invalid_name" };
+  if (!Array.isArray(studentsRaw) || studentsRaw.length === 0) return { error: "empty_roster" };
+  if (studentsRaw.length > ROSTER_MAX_STUDENTS) return { error: "too_many_students" };
+  const seen = new Set<string>();
+  const students: RosterStudent[] = [];
+  for (const x of studentsRaw as { sid?: unknown; name?: unknown }[]) {
+    const sid = cleanSid(x?.sid), nm = cleanName(x?.name);
+    if (!sid || !nm) return { error: "invalid_student" };
+    if (seen.has(sid)) return { error: "duplicate_sid" };
+    seen.add(sid);
+    students.push({ sid, name: nm });
+  }
+  return { name, students };
+}
+
 async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Promise<Response | null> {
   const db = env.DB;
   const path = url.pathname;
   const method = req.method;
+  await purgeExpired(env); // dọn dữ liệu quá hạn lưu (thực chất chỉ chạy vài giờ một lần)
 
   // Kiểm tra phiên còn hiệu lực (trang giảng viên gọi khi mở)
   if (path === "/api/me" && method === "GET") return json({ owner: OWNER });
 
   // Tạo phòng. Có thể kèm tên đề và id đề trong kho để báo cáo ghi đúng tên.
   if (path === "/api/rooms" && method === "POST") {
-    const body = (await req.json().catch(() => ({}))) as { quiz?: unknown; settings?: unknown; title?: unknown; quizId?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { quiz?: unknown; settings?: unknown; title?: unknown; quizId?: unknown; rosterId?: unknown };
     const sessionId = crypto.randomUUID();
     const title = cleanTitle(body.title, "Đề không tên");
     const quizId = typeof body.quizId === "string" ? body.quizId : null;
+    // Danh sách lớp (tùy chọn): chỉ sinh viên có trong danh sách (đúng MSSV + họ tên) mới vào được phòng
+    let roster: { id: string; name: string; students: RosterStudent[] } | null = null;
+    if (typeof body.rosterId === "string" && body.rosterId) {
+      if (!db) return noDb();
+      const r = await db.prepare("SELECT id, name, students FROM rosters WHERE id = ? AND owner_id = ?").bind(body.rosterId, OWNER).first<{ id: string; name: string; students: string }>();
+      if (!r) return json({ error: "roster_not_found" }, 404);
+      roster = { id: r.id, name: r.name, students: JSON.parse(r.students) };
+      await db.prepare("UPDATE rosters SET updated_at = ? WHERE id = ?").bind(Date.now(), r.id).run(); // dùng lại thì gia hạn thời hạn lưu
+    }
     for (let attempt = 0; attempt < 10; attempt++) {
       const pin = randomPin();
       const stub = env.ROOM.get(env.ROOM.idFromName(pin));
       const res = await stub.fetch("https://room/init", {
         method: "POST",
-        body: JSON.stringify({ quiz: body.quiz, settings: body.settings, meta: { sessionId, ownerId: OWNER, quizId, title, pin, createdAt: Date.now() } }),
+        body: JSON.stringify({ quiz: body.quiz, settings: body.settings, roster, meta: { sessionId, ownerId: OWNER, quizId, title, pin, createdAt: Date.now() } }),
       });
       if (res.status === 409) continue; // PIN đang được dùng
       if (!res.ok) return new Response(res.body, { status: res.status });
@@ -102,14 +161,14 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
     const stats = [];
     if (ses.length) {
       const { results: pl } = await db
-        .prepare(`SELECT session_id, score, answers FROM players WHERE session_id IN (${ses.map(() => "?").join(",")})`)
+        .prepare(`SELECT session_id, score, time_ms, answers FROM players WHERE session_id IN (${ses.map(() => "?").join(",")})`)
         .bind(...ses.map((x) => x.id))
-        .all<{ session_id: string; score: number; answers: string }>();
+        .all<{ session_id: string; score: number; time_ms: number; answers: string }>();
       const by = new Map<string, PlayerRow[]>();
       for (const r of pl) {
         let answers: PlayerRow["answers"] = [];
         try { answers = JSON.parse(r.answers); } catch { /* dòng hỏng: coi như chưa trả lời */ }
-        (by.get(r.session_id) ?? by.set(r.session_id, []).get(r.session_id)!).push({ score: r.score, answers: Array.isArray(answers) ? answers : [] });
+        (by.get(r.session_id) ?? by.set(r.session_id, []).get(r.session_id)!).push({ score: r.score, timeMs: r.time_ms, answers: Array.isArray(answers) ? answers : [] });
       }
       for (const x of ses) {
         let prompts: string[] = [];
@@ -278,24 +337,101 @@ async function teacherApi(req: Request, url: URL, env: Env, OWNER: string): Prom
     return json({ available: true, limit: DAILY_ROWS_LIMIT, used, pct, level: levelOf(pct), sessions: results.length, resetAt: nextReset(now), now });
   }
 
+  // ----- Danh sách lớp (MSSV + họ tên) -----
+  if (path === "/api/rosters" && method === "GET") {
+    if (!db) return noDb();
+    const { results } = await db.prepare("SELECT id, name, student_count, updated_at FROM rosters WHERE owner_id = ? ORDER BY updated_at DESC").bind(OWNER).all<{ id: string; name: string; student_count: number; updated_at: number }>();
+    return json({ rosters: results.map((r) => ({ id: r.id, name: r.name, count: r.student_count, updatedAt: r.updated_at })) });
+  }
+  if (path === "/api/rosters" && method === "POST") {
+    if (!db) return noDb();
+    const body = (await req.json().catch(() => ({}))) as { name?: unknown; students?: unknown };
+    const v = cleanRoster(body.name, body.students);
+    if ("error" in v) return json({ error: v.error }, 400);
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM rosters WHERE owner_id = ?").bind(OWNER).first<{ n: number }>();
+    if ((n?.n ?? 0) >= ROSTER_MAX_PER_OWNER) return json({ error: "too_many_rosters" }, 400);
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await db.prepare("INSERT INTO rosters (id, owner_id, name, students, student_count, created_at, updated_at) VALUES (?,?,?,?,?,?,?)").bind(id, OWNER, v.name, JSON.stringify(v.students), v.students.length, now, now).run();
+    return json({ id, count: v.students.length });
+  }
+  const rm = path.match(/^\/api\/rosters\/([\w-]{1,64})$/);
+  if (rm) {
+    if (!db) return noDb();
+    if (method === "GET") {
+      const r = await db.prepare("SELECT id, name, students, updated_at FROM rosters WHERE id = ? AND owner_id = ?").bind(rm[1], OWNER).first<{ id: string; name: string; students: string; updated_at: number }>();
+      if (!r) return json({ error: "not_found" }, 404);
+      return json({ id: r.id, name: r.name, students: JSON.parse(r.students), updatedAt: r.updated_at });
+    }
+    if (method === "PUT") {
+      const body = (await req.json().catch(() => ({}))) as { name?: unknown; students?: unknown };
+      const v = cleanRoster(body.name, body.students);
+      if ("error" in v) return json({ error: v.error }, 400);
+      const r = await db.prepare("UPDATE rosters SET name = ?, students = ?, student_count = ?, updated_at = ? WHERE id = ? AND owner_id = ?").bind(v.name, JSON.stringify(v.students), v.students.length, Date.now(), rm[1], OWNER).run();
+      if (!r.meta.changes) return json({ error: "not_found" }, 404);
+      return json({ id: rm[1], count: v.students.length });
+    }
+    if (method === "DELETE") {
+      await db.prepare("DELETE FROM rosters WHERE id = ? AND owner_id = ?").bind(rm[1], OWNER).run();
+      return json({ ok: true });
+    }
+  }
+
   // ----- Lịch sử buổi chơi và báo cáo -----
   if (path === "/api/sessions" && method === "GET") {
     if (!db) return noDb();
     const { results } = await db
       .prepare(
-        `SELECT s.id, s.title, s.pin, s.finished_at, s.played_count, s.question_count, s.player_count,
-                (SELECT ROUND(AVG(score)) FROM players p WHERE p.session_id = s.id) AS avg_score
-         FROM sessions s WHERE s.owner_id = ? ORDER BY s.finished_at DESC LIMIT 100`,
+        `SELECT s.id, s.quiz_id, s.title, s.pin, s.finished_at, s.played_count, s.question_count, s.player_count,
+                (SELECT json_array(ROUND(AVG(score)), AVG(time_ms)) FROM players p WHERE p.session_id = s.id) AS avgs
+         FROM sessions s WHERE s.owner_id = ? ORDER BY s.finished_at DESC LIMIT 100`, // một truy vấn con cho cả hai số: tách đôi hoặc JOIN + GROUP BY đều đọc gấp đôi số dòng
       )
       .bind(OWNER)
-      .all();
-    return json({ sessions: results });
+      .all<Record<string, unknown> & { avgs: string }>();
+    return json({ sessions: results.map(({ avgs, ...s }) => { const [avg_score, avg_time_ms] = JSON.parse(avgs); return { ...s, avg_score, avg_time_ms }; }) });
+  }
+  // Tổng hợp điểm theo MSSV qua các buổi (tùy chọn lọc theo đề). Buổi không có MSSV hoặc đã ẩn danh không gộp được nên bị bỏ qua.
+  if (path === "/api/students/summary" && method === "GET") {
+    if (!db) return noDb();
+    const quizId = url.searchParams.get("quizId") ?? "";
+    if (quizId && !/^[\w-]{1,64}$/.test(quizId)) return json({ error: "invalid" }, 400);
+    const max = Math.min(60, Math.max(1, parseInt(url.searchParams.get("limit") ?? "30", 10) || 30));
+    const q = await db
+      .prepare(`SELECT id, title, finished_at, played_count FROM sessions WHERE owner_id = ?${quizId ? " AND quiz_id = ?" : ""} ORDER BY finished_at DESC LIMIT ${max}`)
+      .bind(...(quizId ? [OWNER, quizId] : [OWNER]))
+      .all<{ id: string; title: string; finished_at: number; played_count: number }>();
+    const sessions = q.results.map((r) => ({ id: r.id, title: r.title, finishedAt: r.finished_at, playedCount: r.played_count }));
+    if (!sessions.length) return json({ sessions: [], students: [] });
+    const marks = sessions.map(() => "?").join(",");
+    const pr = await db
+      .prepare(`SELECT session_id, student_id, student_name, nickname, score, correct_count, time_ms FROM players WHERE student_id != '' AND session_id IN (${marks})`)
+      .bind(...sessions.map((x) => x.id))
+      .all<{ session_id: string; student_id: string; student_name: string; nickname: string; score: number; correct_count: number; time_ms: number }>();
+    const students = summarizeStudents(sessions, pr.results.map((p) => ({ sessionId: p.session_id, sid: p.student_id, name: p.student_name || p.nickname, score: p.score, correct: p.correct_count, timeMs: p.time_ms })));
+    return json({ sessions, students });
   }
   const sm = path.match(/^\/api\/sessions\/([\w-]{1,64})$/);
   if (sm) {
     if (!db) return noDb();
+    // Phòng chơi còn giữ họ tên, MSSV tới 24 giờ: xóa ở đó trước, lỗi thì báo cáo vẫn còn để bấm lại
+    const forgetRoom = async (pin: string) => { await env.ROOM.get(env.ROOM.idFromName(pin)).fetch("https://room/forget", { method: "POST", body: sm[1] }); };
     if (method === "DELETE") {
+      const own = await db.prepare("SELECT pin FROM sessions WHERE id = ? AND owner_id = ?").bind(sm[1], OWNER).first<{ pin: string }>();
+      if (own) await forgetRoom(own.pin);
       await db.prepare("DELETE FROM sessions WHERE id = ? AND owner_id = ?").bind(sm[1], OWNER).run();
+      return json({ ok: true });
+    }
+    if (method === "PATCH") {
+      // Ẩn danh buổi chơi: xóa họ tên, MSSV, biệt danh và danh sách lớp lưu kèm; giữ điểm và thống kê. Không hoàn lại được.
+      const body = (await req.json().catch(() => ({}))) as { anonymize?: unknown };
+      if (body.anonymize !== true) return json({ error: "invalid" }, 400);
+      const own = await db.prepare("SELECT pin FROM sessions WHERE id = ? AND owner_id = ?").bind(sm[1], OWNER).first<{ pin: string }>();
+      if (!own) return json({ error: "not_found" }, 404);
+      await forgetRoom(own.pin);
+      await db.batch([
+        db.prepare("UPDATE players SET student_name = '', student_id = '', nickname = 'Ẩn danh ' || rank WHERE session_id = ?").bind(sm[1]),
+        db.prepare("UPDATE sessions SET roster_snapshot = '', anonymized = 1 WHERE id = ?").bind(sm[1]),
+      ]);
       return json({ ok: true });
     }
     if (method === "GET") {
@@ -345,11 +481,20 @@ export function buildReport(ses: Record<string, unknown>, rows: { nickname: stri
       optionCounts,
     };
   });
+  let roster: { name: string; total: number; absent: RosterStudent[] } | null = null;
+  if (ses.roster_name && ses.roster_snapshot) {
+    try {
+      const list = JSON.parse(String(ses.roster_snapshot)) as RosterStudent[];
+      roster = { name: String(ses.roster_name), total: list.length, absent: absentStudents(list, rows.map((p) => p.student_id ?? "")) };
+    } catch { /* bỏ qua bản chụp hỏng */ }
+  }
   return {
+    roster,
+    anonymized: !!ses.anonymized,
     session: {
       id: ses.id, title: ses.title, pin: ses.pin, startedAt: ses.started_at, finishedAt: ses.finished_at,
       playedCount: played, questionCount: ses.question_count, playerCount: players.length,
-      mode: settings.mode ?? "live", shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway, shield: !!settings.shield, autoNext: Number(settings.autoNext) || 0, reveal: settings.reveal === "end" || settings.reveal === "never" ? settings.reveal : "now",
+      mode: settings.mode ?? "live", timeBonus: settings.timeBonus !== false, streakBonus: settings.streakBonus !== false, shuffleQuestions: !!settings.shuffleQuestions, shuffleOptions: !!settings.shuffleOptions, trackAway: !!settings.trackAway, shield: !!settings.shield, autoNext: Number(settings.autoNext) || 0, reveal: settings.reveal === "end" || settings.reveal === "never" ? settings.reveal : "now",
     },
     players: players.map((p) => ({
       rank: p.rank, name: p.student_name || p.nickname, studentId: p.student_id ?? "", nickname: p.student_name ? p.nickname : "", score: p.score, timeSec: Math.round(p.time_ms / 100) / 10, correctCount: p.correct_count, bestStreak: p.best_streak,
@@ -362,26 +507,43 @@ export function buildReport(ses: Record<string, unknown>, rows: { nickname: stri
 }
 
 export default {
+  // Lịch chạy (triggers.crons trong wrangler.jsonc): dọn dữ liệu quá hạn cả khi không ai mở trang giảng viên
+  async scheduled(_event, env): Promise<void> {
+    await purgeExpired(env);
+  },
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
 
+    // Thông tin công khai cho màn hình vào phòng của học sinh: thời hạn lưu dữ liệu cá nhân (để báo trước)
+    if (url.pathname === "/api/public-config" && req.method === "GET") return json({ retentionDays: retentionDays(env) });
+
     // Đăng nhập: nhập mã một lần, nhận phiên 30 ngày (trình duyệt không phải giữ mã gốc)
     if (url.pathname === "/api/login" && req.method === "POST") {
+      const gk = await guardKey(req);
+      const wait = await guardWait(env, gk);
+      if (wait > 0) return tooMany(wait);
       const body = (await req.json().catch(() => ({}))) as { key?: unknown };
       const who = await teacherOf(env, body.key);
       const token = who ? await signSession(env, who) : null;
       if (!who || !token) {
+        await guardFail(env, gk);
         await new Promise((r) => setTimeout(r, 700)); // làm chậm việc dò mã
         return json({ error: "unauthorized" }, 401);
       }
+      await guardClear(env, gk);
       return json({ token, owner: who });
     }
 
     // ---------- API giảng viên (tạm: xác thực bằng HOST_SECRET; sau này là phiên đăng nhập Google) ----------
     if (url.pathname.startsWith("/api/") && !/^\/api\/rooms\/\d{6}\/status$/.test(url.pathname)) {
       const auth = req.headers.get("authorization") ?? "";
-      const owner = auth.startsWith("Bearer ") ? await ownerOf(env, auth.slice(7)) : null;
-      if (!owner) return json({ error: "unauthorized" }, 401);
+      const cred = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+      // Phiên ("v1.…") có chữ ký nên không đoán được; chỉ mã gốc dùng làm Bearer (công cụ dòng lệnh) mới có thể bị dò, nên chỉ đếm trường hợp đó
+      const guessable = cred !== "" && !cred.startsWith("v1.");
+      const gk = guessable ? await guardKey(req) : "";
+      if (guessable) { const wait = await guardWait(env, gk); if (wait > 0) return tooMany(wait); }
+      const owner = cred ? await ownerOf(env, cred) : null;
+      if (!owner) { if (guessable) await guardFail(env, gk); return json({ error: "unauthorized" }, 401); }
       const r = await teacherApi(req, url, env, owner);
       if (r) return r;
     }

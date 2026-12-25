@@ -84,7 +84,7 @@ process.on("SIGTERM", () => { stopAll(); process.exit(143); });
 
 async function startWorker(w) {
   await shAsync(npx, ["wrangler", "d1", "migrations", "apply", "quiz-db", "--local", "--persist-to", w.state], { env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
-  w.server = spawn(npx, ["wrangler", "dev", "--port", String(w.port), "--inspector-port", String(w.port + 100), "--persist-to", w.state, "--var", "HOST_SECRET:dev-secret", "--var", "HOST_SECRET_2:dev-secret-2"], {
+  w.server = spawn(npx, ["wrangler", "dev", "--port", String(w.port), "--inspector-port", String(w.port + 100), "--persist-to", w.state, "--var", "HOST_SECRET:dev-secret", "--var", "HOST_SECRET_2:dev-secret-2", "--var", "PURGE_INTERVAL_MIN:0"], {
     cwd: ROOT, shell: isWin, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" }, detached: !isWin, stdio: ["ignore", "pipe", "pipe"],
   });
   w.server.stdout.on("data", (d) => (w.log += d)); w.server.stderr.on("data", (d) => (w.log += d));

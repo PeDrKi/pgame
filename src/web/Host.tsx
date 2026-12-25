@@ -8,6 +8,7 @@ import { CreateRoom, emptyDraft, type Draft } from "./CreateRoom";
 import { blankEditor, type EditorState } from "./Editor";
 import { Icon, type IconName } from "./icons";
 import { Dashboard, type Dash, type DashRow } from "./Dashboard";
+import { endLiveText, endSelfText } from "./endWarning";
 import { Leaderboard, Options, personLabel, Podium, stampQuestion, Timer, Who, type PublicQuestion, type RevealInfo } from "./ui";
 import { Rich } from "./Math";
 import { CopyLink, JoinQr, QrOverlay } from "./JoinQr";
@@ -28,6 +29,10 @@ async function requestLogin(key: string): Promise<{ token?: string; error?: stri
   try {
     const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }), signal: ctl.signal });
     if (res.status === 401) return { error: "Sai mã giảng viên." };
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("retry-after")) || 900;
+      return { error: `Nhập sai quá nhiều lần nên tạm khóa. Hãy thử lại sau ${wait >= 90 ? `${Math.ceil(wait / 60)} phút` : `${wait} giây`}.` };
+    }
     if (!res.ok) return { error: "Máy chủ chưa sẵn sàng, hãy thử lại sau ít phút." };
     return { token: ((await res.json()) as { token: string }).token };
   } catch {
@@ -204,10 +209,11 @@ type Stage = "connecting" | "lobby" | "question" | "reveal" | "running" | "finis
 function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey: string; onLeave: (tab?: "reports") => void; onAuthFail: () => void }) {
   const [stage, setStage] = useState<Stage>("connecting");
   const [count, setCount] = useState(0);
+  const [rosterInfo, setRosterInfo] = useState<{ name: string; total: number } | null>(null); // danh sách lớp của phòng (nếu có)
   const [locked, setLocked] = useState(false);
   const [q, setQ] = useState<PublicQuestion | null>(null);
   const [rev, setRev] = useState<RevealInfo | null>(null);
-  const [podium, setPodium] = useState<{ nick: string; score: number }[]>([]);
+  const [podium, setPodium] = useState<{ nick: string; score: number; timeMs: number }[]>([]);
   const [authErr, setAuthErr] = useState(false);
   const [roster, setRoster] = useState<RosterPlayer[]>([]);
   const [progress, setProgress] = useState({ answered: 0, total: 0 });
@@ -219,6 +225,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const [shuffleQ, setShuffleQ] = useState(false);
   const [track, setTrack] = useState(false);
   const [shield, setShield] = useState(false);
+  const [watermark, setWatermark] = useState(false);
   const [showAns, setShowAns] = useState<"now" | "end" | "never">("now");
   const [dash, setDash] = useState<Dash | null>(null);
   const [prompts, setPrompts] = useState<string[]>([]);
@@ -239,12 +246,14 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
         switch (m.type) {
           case "hostReady":
             setCount(m.count);
+            setRosterInfo(m.roster ?? null);
             setLocked(m.locked);
             setMode(m.mode === "self" ? "self" : "live");
             setShuffleO(!!m.shuffleO);
             setShuffleQ(!!m.shuffleQ);
             setTrack(!!m.track);
             setShield(!!m.shield);
+            setWatermark(!!m.watermark);
             setShowAns(m.showAns === "end" || m.showAns === "never" ? m.showAns : "now");
             if (Array.isArray(m.prompts)) setPrompts(m.prompts);
             if (m.status === "lobby") setStage("lobby");
@@ -258,6 +267,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             }
             break;
           case "lobby": setCount(m.count); break;
+          case "watermark": setWatermark(!!m.on); break;
           case "dash":
             setDash(m as unknown as Dash);
             setCount(m.count);
@@ -305,7 +315,10 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
   const lockToggle = () => { if (!online || (stage !== "lobby" && stage !== "running")) return false; setLocked(!locked); send("lock", { locked: !locked }); };
   const endNow = () => {
     if (!online || stage === "finished" || stage === "connecting") return false;
-    if (confirm(mode === "self" ? "Kết thúc buổi làm bài? Học sinh chưa làm xong sẽ bị chốt ở câu đang làm." : "Kết thúc lượt chơi?")) send("end");
+    const text = mode === "self"
+      ? (stage === "running" ? endSelfText(dash) : "Kết thúc buổi làm bài?")
+      : endLiveText(stage === "question" ? roster.filter((p) => p.connected && !p.answered) : []);
+    if (confirm(text)) send("end");
   };
   const advance = (strong: boolean): boolean | void => {
     if (!online || !settled()) return false;
@@ -335,10 +348,13 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
             <button className="chip big qrchip" onClick={() => setShowQr(true)} aria-label="Mã QR và liên kết vào phòng">Mã QR</button>
             <span className="chip big"><Icon name="users" size={16} /> {count}</span>
             <button className="chip big hkbtn" onClick={() => setHelp(true)} aria-label="Bảng phím tắt" title="Phím tắt (Shift + /)"><kbd className="kbd">?</kbd></button>
+            {stage !== "finished" ? (
+              <button className={"chip big wmbtn" + (watermark ? " on" : "")} aria-pressed={watermark} disabled={!online} onClick={() => { setWatermark(!watermark); send("watermark", { on: !watermark }); }} title="Bật/tắt họ tên in mờ và lời nhắc ẩn cho AI trên màn hình học sinh">Watermark: {watermark ? "Bật" : "Tắt"}</button>
+            ) : null}
             <span className={online ? "chip big live" : "chip big off"}>{online ? "Đang kết nối" : "Mất kết nối"}</span>
           </div>
           {stage !== "finished" ? (
-            <button className="btn sm danger-solid" disabled={!online} onClick={() => confirm(mode === "self" ? "Kết thúc buổi làm bài? Học sinh chưa làm xong sẽ bị chốt ở câu đang làm." : "Kết thúc lượt chơi?") && send("end")}>{mode === "self" ? "Kết thúc buổi" : "Kết thúc"}</button>
+            <button className="btn sm danger-solid" disabled={!online} onClick={endNow}>{mode === "self" ? "Kết thúc buổi" : "Kết thúc"}</button>
           ) : null}
         </div>
       </header>
@@ -364,6 +380,7 @@ function HostRoom({ pin, hostKey, onLeave, onAuthFail }: { pin: string; hostKey:
                 <button className="btn" onClick={() => setShowQr(true)}>Phóng to mã QR</button>
               </div>
               <p className="muted small joinurl">{joinUrl}</p>
+              {rosterInfo ? <p className="rosterbadge" role="status">Danh sách lớp <strong>{rosterInfo.name}</strong>: đã vào <strong>{count}</strong>/{rosterInfo.total} sinh viên. Chỉ sinh viên trong danh sách vào được.</p> : null}
             </div>
             <button className="qrbtn" onClick={() => setShowQr(true)} aria-label="Quét để vào phòng. Bấm để phóng to mã QR chiếu lên màn hình">
               <JoinQr url={joinUrl} size={190} />

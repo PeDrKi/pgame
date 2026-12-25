@@ -74,6 +74,16 @@ t = await text(p); console.log("8) mã cũ trong trình duyệt:", t.slice(0, 60
 check(/Đăng xuất/.test(t), "không tự chuyển mã cũ sang phiên");
 check(await p.evaluate(() => !localStorage.getItem("quiz:hostKey") && !!localStorage.getItem("quiz:hostSession")), "mã cũ chưa bị xóa sau khi chuyển");
 
+// Nhập sai quá nhiều lần: màn hình đăng nhập báo tạm khóa (dùng địa chỉ giả riêng để không khóa các kịch bản khác)
+await p.setExtraHTTPHeaders({ "cf-connecting-ip": "203.0.113.77" });
+await p.evaluate(() => localStorage.clear()); await p.reload(); await sleep(600);
+for (let i = 0; i < 8; i++) await p.evaluate(() => fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: "sai-ma" }) }).then((r) => r.status));
+await p.type('input[type="password"]', "dev-secret"); await p.keyboard.press("Enter"); await sleep(1500);
+t = await text(p); console.log("9) bị khóa:", t.slice(0, 160));
+check(/tạm khóa.*thử lại sau 15 phút/.test(t), "không báo tạm khóa khi nhập sai quá nhiều lần");
+check(!/Đăng xuất/.test(t), "đang khóa mà vẫn vào được");
+await p.setExtraHTTPHeaders({});
+
 console.log("Lỗi trang:", errs.length ? errs : "không có");
 console.log("Vấn đề:", problems.length ? problems : "không có");
 await b.close(); process.exit(0);
