@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import { DropZone, QUIZ_FILE_ACCEPT } from "./DropZone";
+import { DropZone } from "./DropZone";
 import { readQuizFile, titleFromFileName } from "./fileRead";
 import { Icon } from "./icons";
 import { ROSTER_MAX_PER_OWNER, ROSTER_MAX_STUDENTS, parseRoster, type RosterStudent } from "../shared/roster";

@@ -135,7 +135,7 @@ Câu trả lời đúng được = **điểm cơ bản + thưởng thời gian +
 
 ## Nhập cả đề (không phải từng câu)
 
-Trang giảng viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc mẫu CSV), **Mở file Excel / CSV**, hoặc dán thẳng các ô từ Excel/Google Sheets vào khung nội dung. Nhận file `.xlsx` (đọc sheet đầu tiên) và `.csv`; chưa nhận `.xls` đời cũ. Bản sao các file mẫu nằm ở `templates/` (bản `.xlsx` được phục vụ từ `public/`).
+Trang giảng viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc mẫu CSV), **Mở file Excel / CSV**, hoặc dán thẳng các ô từ Excel/Google Sheets vào khung nội dung. Nhận file `.xlsx` (đọc sheet đầu tiên) và `.csv`; chưa nhận `.xls` đời cũ. Bản sao file mẫu `.xlsx` nằm ở `templates/` (bản trên web được phục vụ từ `public/`).
 
 - Hệ thống tự nhận dấu phân cách `,` `;` hoặc tab, và file có BOM UTF-8 của Excel.
 - Báo **mọi lỗi một lượt**, ghi rõ số dòng **đúng như trong Excel/CSV** (ví dụ "Dòng 3: cần từ 2 đến 4 phương án"), kể cả khi có dòng trống. Nút tạo phòng chỉ mở khi đề không còn lỗi; có phần xem trước các câu.
@@ -145,7 +145,7 @@ Trang giảng viên (`/host`) có: **Tải file mẫu Excel (.xlsx)** (hoặc m�
 
 ## Công thức toán
 
-Đề bài, đáp án và giải thích viết được công thức kiểu LaTeX giữa hai dấu `$`: `$\frac{1}{2}$`, `$x^2+1$`, `$\sqrt{x}$`. Công thức riêng dòng viết `$$...$$`. Muốn in đúng ký tự đô la thì viết `\$`; chữ thường như "giá 5$ và 6$" không bị nhận nhầm. Công thức hiện ở máy học sinh, giảng viên, phần xem trước khi soạn và báo cáo. Thư viện vẽ công thức (KaTeX) chỉ được tải khi đề thật sự có công thức. Dùng file Excel (.xlsx) thì viết thẳng; viết CSV bằng tay mà công thức có dấu phẩy thì đặt cả ô trong dấu nháy kép. Nút "Đề mẫu có công thức" trong trình soạn và file `templates/mau-de-cong-thuc.csv` là ví dụ. Hình ảnh trong câu hỏi chưa hỗ trợ.
+Đề bài, đáp án và giải thích viết được công thức kiểu LaTeX giữa hai dấu `$`: `$\frac{1}{2}$`, `$x^2+1$`, `$\sqrt{x}$`. Công thức riêng dòng viết `$$...$$`. Muốn in đúng ký tự đô la thì viết `\$`; chữ thường như "giá 5$ và 6$" không bị nhận nhầm. Công thức hiện ở máy học sinh, giảng viên, phần xem trước khi soạn và báo cáo. Thư viện vẽ công thức (KaTeX) chỉ được tải khi đề thật sự có công thức. Dùng file Excel (.xlsx) thì viết thẳng; viết CSV bằng tay mà công thức có dấu phẩy thì đặt cả ô trong dấu nháy kép. Nút "Đề mẫu có công thức" trong trình soạn là ví dụ. Hình ảnh trong câu hỏi chưa hỗ trợ.
 
 ## Tự chuyển câu (chế độ tự làm)
 

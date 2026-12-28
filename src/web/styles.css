@@ -2,7 +2,7 @@
   --bg: #f8fafc; --surface: #ffffff; --border: #e2e8f0;
   --text: #0f172a; --muted: #475569;
   --primary: #4f46e5; --primary-dark: #3730a3; --on-primary: #ffffff;
-  --accent: #f59e0b; --on-accent: #0f172a;
+  --accent: #f59e0b;
   --success: #15803d; --error: #b91c1c; --on-error: #ffffff;
   --ans-a: #e11d48; --ans-b: #2563eb; --ans-c: #b45309; --ans-d: #047857;
   --radius: 14px;
@@ -117,7 +117,6 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .dash-table tr.off { opacity: .6; }
 .clip { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .ok-banner { background: color-mix(in srgb, var(--success, #16a34a) 15%, transparent); border: 1px solid var(--success, #16a34a); padding: 10px 14px; border-radius: 10px; font-weight: 700; }
-.modes { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 .mode { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 2px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .mode.on { border-color: var(--primary); }
 .mode input { margin-top: 4px; }
@@ -143,7 +142,6 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .btn.danger { color: var(--error); }
 .btn.ghost.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 12%, transparent); }
 .btn.danger-solid { background: var(--error); color: var(--on-error); border-color: transparent; }
-.btn.primary-soft { background: var(--primary-soft); border-color: transparent; color: var(--primary); cursor: pointer; }
 :root[data-theme="light"] .btn.primary:hover:not(:disabled) { background: #3730a3; }
 .btn:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, .pick:focus-visible, .tnav button:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: 2px; }
 

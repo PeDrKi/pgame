@@ -14,7 +14,6 @@ const Q_KEYWORD = /^\s*(?:câu(?:\s*hỏi)?|cau(?:\s*hoi)?|question|bài|bai|q)\
 const Q_BARE = /^\s*(\d{1,3})\s*[.)]\s+(.+)$/u;
 const ANSWER = /^\s*(?:đáp\s*án(?:\s*đúng)?|dap\s*an(?:\s*dung)?|đ\s*\/\s*a|đa|answers?|ans|key)\s*[:：=\-–]\s*(.*)$/iu;
 const EXPLAIN = /^\s*(?:giải\s*thích|giai\s*thich|lời\s*giải|loi\s*giai|hướng\s*dẫn|explanation|ghi\s*chú)\s*[:：]\s*(.*)$/iu;
-const MARK_LEAD = /^[*✓✔☑√]\s*/u;
 const MARK_TAIL = /\s*(?:\((?:đúng|dung|correct|đ|✓)\)|\[(?:đúng|dung|correct|x)\]|[✓✔√]|\*)\s*$/iu;
 const LETTER = "ABCDEFGH";
 

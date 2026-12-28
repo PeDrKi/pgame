@@ -301,7 +301,7 @@ export class Room extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Attachment;
 
     if (att.role === "anon") return this.onAnon(ws, msg);
-    if (att.role === "host") return this.onHost(ws, msg);
+    if (att.role === "host") return this.onHost(msg);
     if (att.at === undefined || Date.now() - att.at > 2000) ws.serializeAttachment({ ...att, at: Date.now() } satisfies Attachment);
     return this.onPlayer(ws, att.playerId, msg);
   }
@@ -529,7 +529,7 @@ export class Room extends DurableObject<Env> {
 
   // ---------- Host ----------
 
-  private async onHost(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
+  private async onHost(msg: Record<string, unknown>): Promise<void> {
     const s = this.s!;
     switch (msg.type) {
       case "start":

@@ -18,10 +18,8 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261127.1",
     "@preact/preset-vite": "^2.10.6",
-    "@types/katex": "^0.16.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
     "axe-core": "^4.14.1",
     "fflate": "^0.8.3",
     "jsqr": "^1.4.0",
@@ -37,8 +35,6 @@
     "katex": "^0.19.1",
     "preact": "^11.2.0",
     "qrcode-generator": "^2.0.4",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "read-excel-file": "^9.3.20"
   }
 }
