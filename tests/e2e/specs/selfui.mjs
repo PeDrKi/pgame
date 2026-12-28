@@ -1,5 +1,5 @@
 import { BASE, D1, launchBrowser } from "../lib/env.mjs";
-import { goEditor, useSample, fillJoin } from "../lib/h.mjs";
+import { goEditor, fillJoin } from "../lib/h.mjs";
 const SP = process.argv[2];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = []; const check = (c, m) => { if (!c) problems.push(m); };
@@ -11,7 +11,11 @@ const host = await b.newPage(); await host.setViewport({ width: 1100, height: 11
 host.on("pageerror", (e) => errs.push("host: " + e)); 
 await host.goto(`${BASE}/host`); await host.evaluate(() => localStorage.clear()); await host.reload(); await sleep(400);
 await host.type('input[type="password"]', "dev-secret"); await host.keyboard.press("Enter"); await new Promise((r) => setTimeout(r, 1500));
-await useSample(host);
+// Đề mẫu nhưng nới giờ mỗi câu lên 300 giây: thứ tự câu ngẫu nhiên, câu 10 giây mà rơi vào Bình thì có thể hết giờ trước bước kết thúc và làm sai số câu đã xong
+await goEditor(host); await click(host, "Dùng đề mẫu"); await sleep(300);
+await host.$eval('textarea[aria-label="Nội dung đề"]', (el) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, el.value.replace(/,([a-d|]+),(10|15|20),/g, ",$1,300,")); el.dispatchEvent(new Event("input", { bubbles: true })); });
+await sleep(300); check((await host.$eval('textarea[aria-label="Nội dung đề"]', (el) => el.value.match(/,300,/g)?.length)) === 4, "phải nới được giờ cho 4 câu của đề mẫu");
+await click(host, "Chỉ tạo phòng"); await sleep(500);
 await host.evaluate(() => [...document.querySelectorAll('input[type="radio"]')][1].click()); await sleep(200);
 await host.screenshot({ path: `${SP}/shots/30-mode.png` });
 await click(host, "Tạo phòng với"); await host.waitForFunction(() => /PIN\s*\d{6}/.test(document.body.innerText), { timeout: 8000 });
@@ -32,8 +36,13 @@ await click(host, "Bắt đầu làm bài"); await sleep(1500);
 console.log("2) HS An sau khi bắt đầu:", (await text(A)).slice(0, 120));
 check(/Câu 1\//.test(await text(A)) && /Câu 1\//.test(await text(B)), "học sinh không nhận câu 1 khi bắt đầu");
 
-// Trả lời câu hiện tại (single: bấm phương án; multi: chọn rồi Gửi)
-const answer = async (p) => { const multi = await p.evaluate(() => [...document.querySelectorAll("button")].some((x) => x.textContent.trim() === "Gửi")); await p.evaluate(() => document.querySelector("button.opt")?.click()); if (multi) { await sleep(200); await click(p, "Gửi"); } };
+// An luôn trả lời đúng, Bình luôn sai để thứ hạng không phụ thuộc may rủi (single: bấm phương án; multi: chọn rồi Gửi)
+const RIGHT = ["Hà Nội", "Đúng", "Sao Thủy", "2", "7", "14"];
+const answer = async (p) => {
+  const multi = await p.evaluate(() => [...document.querySelectorAll("button")].some((x) => x.textContent.trim() === "Gửi"));
+  await p.evaluate((right, ok, multi) => { const o = [...document.querySelectorAll("button.opt")].filter((x) => right.some((r) => x.innerText.trim().split(/\s*\n\s*/).pop() === r) === ok); (multi && ok ? o : o.slice(0, 1)).forEach((x) => x.click()); }, RIGHT, p === A, multi);
+  if (multi) { await sleep(200); await click(p, "Gửi"); }
+};
 await answer(A); await sleep(1200);
 let t = await text(A); console.log("3) An sau khi trả lời câu 1:", t.slice(0, 260));
 check(/Đáp án đúng/.test(t) && /Câu tiếp/.test(t), "không thấy đáp án đúng + nút Câu tiếp ngay sau khi trả lời");
@@ -48,7 +57,7 @@ for (let i = 0; i < 16; i++) {
   await answer(A); await sleep(1000);
 }
 t = await text(A); console.log("4) An làm xong:", t.slice(0, 200));
-check(/Bạn đã làm xong/.test(t) && /Đúng \d\/5 câu/.test(t), "An không thấy màn hoàn thành");
+check(/Bạn đã làm xong/.test(t) && /Đúng 5\/5 câu/.test(t), "An không thấy màn hoàn thành với 5/5 câu đúng");
 await A.screenshot({ path: `${SP}/shots/32-self-done.png` });
 
 // Bình: trả lời câu 1, rồi mất mạng đúng lúc bấm Câu tiếp
