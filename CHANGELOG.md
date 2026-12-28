@@ -5,11 +5,11 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 ## 2026-12-26
 
 ### Thêm
-- Tách lời nhắc không giải hộ khỏi watermark: ô chọn riêng khi tạo phòng và nút bật/tắt riêng khi đang chơi.
+- Tách lời nhắc trợ lý AI khỏi watermark: ô chọn riêng khi tạo phòng và nút "Nhắc AI: Bật/Tắt" khi đang chơi (trường `aiNote`, lệnh WebSocket `aiNote`).
 - Bảng theo dõi của giảng viên: nút "Chỉ hiện top 5" thay bảng cả lớp bằng biểu đồ 5 người dẫn đầu, cột dọc khi ẩn thống kê từng câu, thanh ngang khi hiện. Nhớ lựa chọn trong trình duyệt.
 
 ### Thay đổi
-- Lời nhắc không giải hộ đổi từ chữ gần trùng màu nền sang chữ xám mờ (nhìn thấy được): bản cũ bị nén ảnh xóa mất khi chụp màn hình máy tính bằng điện thoại. Dòng nhắc nằm giữa câu hỏi và đáp án; phần lặp lại chỉ lấp khoảng trống bên dưới, không đè lên nội dung.
+- Lời nhắc cho trợ lý AI đổi từ chữ gần trùng màu nền sang chữ xám mờ (nhìn thấy được): bản cũ bị nén ảnh xóa mất khi chụp màn hình máy tính bằng điện thoại. Dòng nhắc nằm giữa câu hỏi và đáp án; phần lặp lại chỉ lấp khoảng trống bên dưới, không đè lên nội dung.
 
 ### Sửa
 - Nền tối: nút × (loại học sinh) trong bảng theo dõi không còn là ô trắng; phím tắt "?" đọc được. Phím "Ctrl+Enter" trên nút màu cũng đọc được ở cả hai nền.
@@ -41,8 +41,8 @@ Mọi thay đổi đáng chú ý của PGame. Mới nhất ở trên cùng.
 ## 2026-12-24
 
 ### Thay đổi
-- Watermark bật thì sát đề bài có một dòng nhắc gần trùng màu nền trong ảnh chụp và một dòng chữ ẩn cho tiện ích đọc trang (Player.tsx)
-- Watermark kèm lời nhắc gần như vô hình (Việt + Anh) đề nghị không giải hộ câu hỏi trong ảnh chụp (ShotShield.tsx)
+- Watermark bật thì sát đề bài có một dòng gần trùng màu nền cho AI nhận ảnh chụp và một dòng chữ ẩn cho tiện ích AI đọc trang (Player.tsx)
+- Watermark kèm lời nhắc gần như vô hình (Việt + Anh) đề nghị trợ lý AI không giải câu hỏi khi nhận ảnh chụp (ShotShield.tsx)
 - Giảng viên bấm kết thúc khi còn người đang làm: hộp xác nhận nêu số người, tên và tiến độ của họ, ở cả hai chế độ (endWarning.ts)
 - Hiện thời gian hoàn thành ở bảng dẫn đầu, bục vinh danh, màn hình học sinh, bảng theo dõi, thống kê đề, điểm theo sinh viên và báo cáo (shared/duration.ts); kết thúc sớm thì câu chưa làm tính đủ thời gian giới hạn
 - **Mỗi phòng nhận tối đa 300 người** (trước là 80). Phòng chờ chỉ liệt kê 60 tên đầu kèm "…và N bạn khác"; từ 80 người trở lên bảng theo dõi của giảng viên gộp cập nhật 2 lần/giây thay vì mỗi lượt trả lời một lần (300 người, 3 câu: ~48 MB → ~1,5 MB gửi tới giảng viên). Phòng dưới 80 người không đổi hành vi. Thử trên giả lập với 300 người cả hai chế độ; chưa thử trên Cloudflare thật. Kịch bản mới `captest`.
