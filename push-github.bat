@@ -91,7 +91,7 @@ goto :fail
 
 :fail
 echo.
-echo Co loi. Hay chup/dan nguyen van thong bao o tren cho tro ly.
+echo Co loi. Hay luu lai nguyen van thong bao o tren de tra cuu.
 echo.
 if not defined PG_NOPAUSE pause
 exit /b 1

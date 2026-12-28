@@ -157,7 +157,7 @@ echo Ghi de that bai. Ban cu van con trong: %BK%
 goto :fail
 
 :npmfail
-echo npm install bi loi. Hay gui nguyen van thong bao o tren cho tro ly.
+echo npm install bi loi. Hay luu lai nguyen van thong bao o tren de tra cuu.
 goto :fail
 
 :checkfail
@@ -166,13 +166,13 @@ echo Muon quay lai ban cu: chep noi dung thu muc %BK% de len thu muc nay.
 goto :fail
 
 :deployfail
-echo Dua len web bi loi, nen CHUA dua len GitHub. Hay gui nguyen van thong bao o tren cho tro ly.
+echo Dua len web bi loi, nen CHUA dua len GitHub. Hay luu lai nguyen van thong bao o tren de tra cuu.
 goto :fail
 
 :gitfail
 echo.
 echo Ma nguon da cap nhat ^(va dua len web neu ban chon^), nhung buoc dua len GitHub bi loi.
-echo Hay gui nguyen van thong bao o tren cho tro ly. Co the chay lai rieng push-github.bat.
+echo Hay luu lai nguyen van thong bao o tren de tra cuu. Co the chay lai rieng push-github.bat.
 pause
 exit /b 1
 
